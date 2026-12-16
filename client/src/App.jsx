@@ -10,6 +10,7 @@ import EnrollmentPage from './pages/EnrollmentPage'
 import BookMinistryPage from './pages/BookMinistryPage'
 import PublicFormPage from './pages/PublicFormPage'
 import PublicQuizPage from './pages/PublicQuizPage'
+import StudentExamTakePage from './pages/StudentExamTakePage'
 import NotFoundPage from './pages/NotFoundPage'
 
 const HomeRedirect = () => {
@@ -65,6 +66,14 @@ function App() {
         element={
           <ProtectedRoute roles={['lecturer', 'admin']}>
             <LecturerDashboard />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/student/exams/:examId/take"
+        element={
+          <ProtectedRoute roles={['student']}>
+            <StudentExamTakePage />
           </ProtectedRoute>
         }
       />

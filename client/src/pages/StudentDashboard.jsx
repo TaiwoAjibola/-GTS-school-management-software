@@ -517,17 +517,21 @@ const StudentDashboard = () => {
                     {item.kind === 'assignment' && item.attachment_url ? (
                       <a className="mt-3 inline-flex items-center gap-2 rounded-xl bg-[#4F46E5] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#4338CA]" href={`${apiBase}${item.attachment_url}`} target="_blank" rel="noreferrer"><ExternalLink size={12} /> View Attachment</a>
                     ) : null}
-                    {item.kind === 'mcq' ? (
+                    {(item.kind === 'mcq' || item.kind === 'essay') ? (
                       <div className="mt-3 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] p-4 space-y-2">
                         {item.submission_id ? (
-                          <span className="inline-flex rounded-full bg-[#EEF2FF] border border-[#C7D2FE] px-3 py-1 text-xs font-semibold text-[#4338CA]">Submitted{item.result_sent_at ? ' · result emailed' : ' · result pending release'}</span>
-                        ) : item.quiz_url ? (
-                          <a href={item.quiz_url} target="_blank" rel="noopener noreferrer" className="btn btn-primary btn-sm lift gap-2 inline-flex items-center rounded-xl px-4 py-2 text-sm font-bold"><ExternalLink size={14} /> Open Quiz</a>
-                        ) : <p className="text-xs text-slate-500">Check your email for the quiz link.</p>}
-                        {item.access_code && !item.submission_id ? <p className="text-xs text-slate-600">Access ID: <span className="font-mono font-bold text-[#0E7490] bg-[#ECFEFF] border border-[#A5F3FC] rounded px-2 py-0.5">{item.access_code}</span></p> : null}
+                          <span className="inline-flex rounded-full bg-[#EEF2FF] border border-[#C7D2FE] px-3 py-1 text-xs font-semibold text-[#4338CA]">Submitted{item.result_sent_at ? ' · result emailed' : ' · result pending review/release'}</span>
+                        ) : (
+                          <div className="flex flex-wrap gap-2">
+                            <Link to={`/student/exams/${item.exam_id}/take`} className="btn btn-primary btn-sm lift gap-2 inline-flex items-center rounded-xl px-4 py-2 text-sm font-bold"><ExternalLink size={14} /> {item.started_at ? 'Continue Exam' : 'Start Exam'}</Link>
+                            {item.quiz_url ? <a href={item.quiz_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"><ExternalLink size={14} /> Open exam link</a> : null}
+                          </div>
+                        )}
+                        {item.access_code && !item.submission_id ? <p className="text-xs text-slate-600">Access ID (for exam link): <span className="font-mono font-bold text-[#0E7490] bg-[#ECFEFF] border border-[#A5F3FC] rounded px-2 py-0.5">{item.access_code}</span></p> : null}
+                        {!item.submission_id ? <p className="text-xs text-slate-500">Your answers auto-save. If you close the page or lose network, sign back in and continue before the timer ends.</p> : null}
                       </div>
                     ) : null}
-                    {(item.kind === 'essay' || item.kind === 'exam') && Array.isArray(item.questions) && item.questions.length ? (
+                    {(item.kind === 'paper') && Array.isArray(item.questions) && item.questions.length ? (
                       <ol className="mt-3 space-y-2 rounded-2xl bg-[#EEF2FF]/60 border border-[#E0E7FF] p-4">
                         {item.questions.map((q, i) => (
                           <li key={q.id || i} className="text-[13px] leading-relaxed text-slate-700 flex gap-2">

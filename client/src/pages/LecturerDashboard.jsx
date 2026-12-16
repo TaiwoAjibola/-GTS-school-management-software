@@ -2094,7 +2094,7 @@ const LecturerDashboard = () => {
         description: examForm.description.trim(),
         dueDate: examForm.dueDate || null,
         examType: examForm.examType,
-        durationMinutes: examForm.examType === 'mcq' && Number(examForm.durationMinutes) > 0
+        durationMinutes: (examForm.examType === 'mcq' || examForm.examType === 'essay') && Number(examForm.durationMinutes) > 0
           ? Number(examForm.durationMinutes)
           : null,
         resultsReleaseAt: examForm.resultsReleaseAt || null,
@@ -6005,7 +6005,7 @@ const LecturerDashboard = () => {
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <input className="w-full border rounded-lg px-3 py-2.5 text-sm" placeholder="Exam title (e.g. 2026 Plan — Final Exam)" value={examForm.title} onChange={(event) => setExamForm((prev) => ({ ...prev, title: event.target.value }))} required />
-                    {examForm.examType === 'mcq' && (
+                    {(examForm.examType === 'mcq' || examForm.examType === 'essay') && (
                       <label className="text-sm text-slate-600">
                         Timer (minutes — optional)
                         <input

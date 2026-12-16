@@ -202,10 +202,10 @@ export const sendExamEmail = async ({ to, studentName, courseTitle, examTitle, d
 
   const dueLine = dueDate ? `<p style="margin:6px 0 0;color:#64748b">Please complete this by <strong>${escapeHtml(dueDate)}</strong>.</p>` : ''
 
-  const isMcq = examType === 'mcq'
+  const isLinkExam = examType === 'mcq' || examType === 'essay'
 
   let bodyHtml
-  if (isMcq) {
+  if (isLinkExam) {
     const link = escapeHtml(quizUrl || '')
     const code = escapeHtml(accessCode || '')
     const codeBox = code
@@ -214,9 +214,10 @@ export const sendExamEmail = async ({ to, studentName, courseTitle, examTitle, d
            <p style="margin:4px 0 0;font-size:24px;letter-spacing:3px;font-weight:bold;color:#155e75">${code}</p>
          </div>`
       : ''
+    const kind = examType === 'essay' ? 'essay' : 'MCQ'
     bodyHtml = `
-      <p style="color:#334155;margin:0 0 16px">Your online MCQ exam is ready. Open the quiz link below and enter your Access ID to unlock the questions. Submit once — your score is stored and will be emailed when the lecturer releases results.</p>
-      <a href="${link}" style="display:inline-block;background:#0891b2;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:10px">Open Quiz</a>
+      <p style="color:#334155;margin:0 0 16px">Your online ${kind} exam is ready. Open the exam link below and enter your Access ID to confirm your identity and unlock the questions. Your answers auto-save, and if you close the page or lose network you can sign back in with the same Access ID to continue before the timer ends. You can submit once.</p>
+      <a href="${link}" style="display:inline-block;background:#0891b2;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:10px">Open Exam</a>
       ${codeBox}
       ${dueLine}`
   } else {
