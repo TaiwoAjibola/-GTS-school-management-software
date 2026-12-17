@@ -32,7 +32,29 @@ const normalizeMcqOptions = (options) => {
     .filter(Boolean)
 }
 
-const getExamById = async (id) => {
+// Validate an exam question payload (as sent by the create/update forms).
+// Returns { questions } with the valid questions, or { error }.
+const validateExamQuestionPayload = (type, qs) => {
+  const questions = Array.isArray(qs) ? qs : []
+  if (type === 'mcq') {
+    const valid = questions.filter((q) => {
+      const text = String(q?.text || q?.questionText || '').trim()
+      const opts = normalizeMcqOptions(q?.options)
+      const correct = String(q?.correctAnswer || q?.correct_answer || '').toUpperCase()
+      return text && opts.length >= 2 && opts.some((o) => o.key === correct)
+    })
+    if (!valid.length) return { error: 'MCQ exams need at least one question with 2+ options and a correct answer' }
+    return { questions: valid }
+  }
+  if (type === 'essay') {
+    const valid = questions.filter((q) => String(q?.text || q?.questionText || '').trim())
+    if (!valid.length) return { error: 'Add at least one exam question' }
+    return { questions: valid }
+  }
+  return { questions: [] }
+}
+
+export const getExamById = async (id) => {
   const examResult = await query('SELECT * FROM exams WHERE id = $1', [id])
   if (!examResult.rows.length) return null
 
@@ -162,6 +184,112 @@ export const createExam = async (req, res, next) => {
     res.status(201).json(created)
   } catch (error) {
     await client.query('ROLLBACK')
+    next(error)
+  } finally {
+    client.release()
+  }
+}
+
+// Update an existing exam: edit metadata and/or replace its preset
+// questions (when `questions` is provided).
+export const updateExam = async (req, res, next) => {
+  const client = await pool.connect()
+  try {
+    const examId = Number(req.params.examId)
+    if (!examId) throw httpError(400, 'Valid examId is required')
+    const { title, description, dueDate, batchId, planId, durationMinutes, resultsReleaseAt, questions } = req.body || {}
+
+    const examResult = await client.query('SELECT * FROM exams WHERE id = $1', [examId])
+    if (!examResult.rows.length) throw httpError(404, 'Exam not found')
+    const exam = examResult.rows[0]
+
+    // Validate batchId against the exam's course
+    if (batchId !== undefined && batchId) {
+      const batchResult = await client.query('SELECT id, course_id FROM batches WHERE id = $1', [batchId])
+      if (!batchResult.rows.length) throw httpError(404, 'Batch not found')
+      if (Number(batchResult.rows[0].course_id) !== Number(exam.course_id)) throw httpError(400, 'Batch does not belong to this course')
+    }
+
+    // Question replacement (validated before any write)
+    let questionPayload = null
+    if (questions !== undefined) {
+      const v = validateExamQuestionPayload(exam.exam_type, questions)
+      if (v.error) throw httpError(400, v.error)
+      questionPayload = v.questions
+    }
+
+    let durationValue = exam.duration_minutes
+    if (durationMinutes !== undefined) {
+      if (durationMinutes === null || durationMinutes === '') {
+        durationValue = null
+      } else {
+        const n = Number(durationMinutes)
+        if (!Number.isFinite(n) || n <= 0 || n > 600) throw httpError(400, 'Duration must be a number between 1 and 600')
+        durationValue = Math.round(n)
+      }
+    }
+
+    let releaseValue = exam.results_release_at
+    if (resultsReleaseAt !== undefined) {
+      if (!resultsReleaseAt) {
+        releaseValue = null
+      } else {
+        const d = new Date(resultsReleaseAt)
+        if (Number.isNaN(d.getTime())) throw httpError(400, 'Invalid resultsReleaseAt date')
+        releaseValue = d.toISOString()
+      }
+    }
+
+    await client.query('BEGIN')
+
+    if (title !== undefined) {
+      if (!String(title || '').trim()) throw httpError(400, 'Title is required')
+      await client.query('UPDATE exams SET title = $1 WHERE id = $2', [String(title).trim(), examId])
+    }
+    if (description !== undefined) {
+      await client.query('UPDATE exams SET description = $1 WHERE id = $2', [description ? String(description).trim() : null, examId])
+    }
+    if (dueDate !== undefined) {
+      await client.query('UPDATE exams SET due_date = $1 WHERE id = $2', [dueDate || null, examId])
+    }
+    if (batchId !== undefined) {
+      await client.query('UPDATE exams SET batch_id = $1 WHERE id = $2', [batchId || null, examId])
+    }
+    if (planId !== undefined) {
+      await client.query('UPDATE exams SET plan_id = $1 WHERE id = $2', [planId || null, examId])
+    }
+    if (durationMinutes !== undefined) {
+      await client.query('UPDATE exams SET duration_minutes = $1 WHERE id = $2', [durationValue, examId])
+    }
+    if (resultsReleaseAt !== undefined) {
+      await client.query('UPDATE exams SET results_release_at = $1 WHERE id = $2', [releaseValue, examId])
+    }
+    if (questionPayload) {
+      await client.query('DELETE FROM exam_questions WHERE exam_id = $1', [examId])
+      for (let i = 0; i < questionPayload.length; i++) {
+        const q = questionPayload[i]
+        const text = String(q?.text || q?.questionText || '').trim()
+        if (exam.exam_type === 'mcq') {
+          const opts = normalizeMcqOptions(q?.options)
+          const correct = String(q?.correctAnswer || q?.correct_answer || '').toUpperCase()
+          await client.query(
+            'INSERT INTO exam_questions (exam_id, question_text, order_index, options, correct_answer) VALUES ($1, $2, $3, $4, $5)',
+            [examId, text, i, JSON.stringify(opts), correct]
+          )
+        } else {
+          await client.query(
+            'INSERT INTO exam_questions (exam_id, question_text, order_index) VALUES ($1, $2, $3)',
+            [examId, text, i]
+          )
+        }
+      }
+    }
+    await client.query('COMMIT')
+
+    const updated = await getExamById(examId)
+    res.json(updated)
+  } catch (error) {
+    try { await client.query('ROLLBACK') } catch {}
     next(error)
   } finally {
     client.release()

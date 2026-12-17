@@ -22,6 +22,8 @@ import {
   publishExamResults,
   listMarkingExams,
   setExamResultsRelease,
+  getExamById,
+  updateExam,
 } from '../controllers/examController.js'
 import { downloadExamTemplate, uploadExamTemplate } from '../controllers/examTemplateController.js'
 import { authenticate, authorize } from '../middleware/auth.js'
@@ -43,6 +45,8 @@ router.get('/eligible/batch/:batchId', authorize('lecturer', 'admin'), getExamEl
 router.get('/course/:courseId', authorize('lecturer', 'admin'), listExamsByCourse)
 router.get('/my', authorize('student'), getStudentExams)
 router.get('/marking', authorize('lecturer', 'admin'), listMarkingExams)
+router.get('/:examId', authorize('lecturer', 'admin'), getExamById)
+router.patch('/:examId', authorize('lecturer', 'admin'), updateExam)
 router.get('/:examId/take', authorize('student'), getStudentExamTake)
 router.post('/:examId/start', authorize('student'), startStudentExamTake)
 router.post('/:examId/save-draft', authorize('student'), saveStudentExamDraft)

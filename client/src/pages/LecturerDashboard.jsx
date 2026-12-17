@@ -171,6 +171,9 @@ const LecturerDashboard = () => {
   const [examSubmissionsLoading, setExamSubmissionsLoading] = useState(false)
   const [examResultsSending, setExamResultsSending] = useState(false)
   const [examSavedListOpen, setExamSavedListOpen] = useState(false)
+  const [editingExamId, setEditingExamId] = useState(null)
+  const [previewOpen, setPreviewOpen] = useState(false)
+  const [previewExam, setPreviewExam] = useState(null)
   const [markingExams, setMarkingExams] = useState([])
   const [markingLoading, setMarkingLoading] = useState(false)
   const [markingDetail, setMarkingDetail] = useState(null)
@@ -2124,8 +2127,7 @@ const LecturerDashboard = () => {
     }
 
     try {
-      const res = await apiClient.post('/exams', {
-        courseId: Number(selectedCourseId),
+      const payload = {
         planId: examForm.planId ? Number(examForm.planId) : null,
         title: examForm.title.trim(),
         description: examForm.description.trim(),
@@ -2136,7 +2138,10 @@ const LecturerDashboard = () => {
           : null,
         resultsReleaseAt: examForm.resultsReleaseAt || null,
         questions,
-      })
+      }
+      const res = await (editingExamId
+        ? apiClient.patch(`/exams/${editingExamId}`, payload)
+        : apiClient.post('/exams', { ...payload, courseId: Number(selectedCourseId) }))
       setExamForm({
         title: '',
         description: '',
@@ -2147,6 +2152,7 @@ const LecturerDashboard = () => {
         resultsReleaseAt: '',
         questions: [{ text: '', options: [{ key: 'A', label: '' }, { key: 'B', label: '' }], correctAnswer: 'A' }],
       })
+      setEditingExamId(null)
       await loadExams(selectedCourseId)
       if (res.data?.take_url) {
         notify('MCQ exam saved. Share the quiz link when you send it to students.')
@@ -2211,6 +2217,48 @@ const LecturerDashboard = () => {
       notify(err?.response?.data?.message || 'Failed to send exam')
     } finally {
       setExamSending(false)
+    }
+  }
+
+  // ── Edit a saved exam (loads it into the Create Exam form) ─────────
+  const openExamEdit = async (exam) => {
+    try {
+      const res = await apiClient.get(`/exams/${exam.id}`)
+      const data = res.data
+      setExamForm({
+        title: data.title || '',
+        description: data.description || '',
+        dueDate: data.due_date ? String(data.due_date).slice(0, 10) : '',
+        examType: data.exam_type || 'essay',
+        planId: data.plan_id ? String(data.plan_id) : '',
+        durationMinutes: data.duration_minutes ? String(data.duration_minutes) : '',
+        resultsReleaseAt: data.results_release_at ? String(data.results_release_at).slice(0, 16) : '',
+        questions: (data.questions || []).map((q) => {
+          if (data.exam_type === 'mcq') {
+            const opts = Array.isArray(q.options) ? q.options : []
+            return {
+              text: q.question_text || '',
+              options: opts.map((o, idx) => ({ key: o.key || String.fromCharCode(65 + idx), label: o.label || o.text || '' })),
+              correctAnswer: q.correct_answer || 'A',
+            }
+          }
+          return { text: q.question_text || '' }
+        }),
+      })
+      setEditingExamId(data.id)
+    } catch (err) {
+      notify(err?.response?.data?.message || 'Failed to load exam for editing')
+    }
+  }
+
+  // ── Preview a saved exam (read-only, lecturer view) ───────────────
+  const openExamPreview = async (exam) => {
+    try {
+      const res = await apiClient.get(`/exams/${exam.id}`)
+      setPreviewExam(res.data)
+      setPreviewOpen(true)
+    } catch (err) {
+      notify(err?.response?.data?.message || 'Failed to load exam for preview')
     }
   }
 
@@ -6256,7 +6304,7 @@ const LecturerDashboard = () => {
 
                     </div>
                   <div className="shrink-0 px-5 py-4 border-t border-slate-100 bg-white">
-                    <button className="w-full btn btn-primary rounded-xl px-4 py-3 text-sm font-semibold">Save Exam</button>
+                    <button className="w-full btn btn-primary rounded-xl px-4 py-3 text-sm font-semibold">{editingExamId ? 'Save Changes' : 'Save Exam'}</button>
                   </div>
                 </form>
 
@@ -6431,6 +6479,20 @@ const LecturerDashboard = () => {
                       ) : null}
                       <button
                         type="button"
+                        onClick={() => { setExamSavedListOpen(false); openExamEdit(exam) }}
+                        className="text-xs rounded-lg bg-indigo-50 text-indigo-700 px-3 py-1.5 hover:bg-sky-100"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setExamSavedListOpen(false); openExamPreview(exam) }}
+                        className="text-xs rounded-lg bg-slate-100 text-slate-700 px-3 py-1.5 hover:bg-slate-200"
+                      >
+                        Preview
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => deleteExamItem(exam.id)}
                         className="text-xs rounded-lg bg-rose-50 text-rose-600 px-3 py-1.5 hover:bg-rose-100"
                       >
@@ -6440,6 +6502,68 @@ const LecturerDashboard = () => {
                   </div>
                 ))
               )}
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Exam preview modal */}
+      {previewOpen && previewExam ? (
+        <div
+          className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+          onClick={() => setPreviewOpen(false)}
+        >
+          <div
+            className="bg-white rounded-[24px] shadow-2xl max-w-2xl w-full max-h-[85vh] flex flex-col overflow-hidden isolate"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="shrink-0 px-6 py-4 border-b border-slate-100 bg-white flex items-start justify-between gap-3">
+              <div>
+                <h3 className="font-semibold text-slate-900">Exam Preview</h3>
+                <p className="text-xs text-slate-500 mt-0.5">{previewExam.title}</p>
+              </div>
+              <button type="button" onClick={() => setPreviewOpen(false)} className="rounded-lg p-1 hover:bg-slate-100">
+                <X size={18} />
+              </button>
+            </div>
+            <div className="flex-1 min-h-0 overflow-y-auto p-6 space-y-4">
+              <div className="flex flex-wrap gap-2">
+                <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${previewExam.exam_type === 'mcq' ? 'bg-sky-100 text-indigo-700' : 'bg-indigo-50 text-indigo-600'}`}>
+                  {previewExam.exam_type === 'mcq' ? 'MCQ' : previewExam.exam_type === 'paper' ? 'Paper' : 'Essay'}
+                </span>
+                {previewExam.due_date ? <span className="rounded-full bg-slate-100 text-slate-600 px-2.5 py-0.5 text-xs font-semibold">{fmtDate(previewExam.due_date)}</span> : null}
+                {(previewExam.delivery_count ?? 0) > 0 || (previewExam.submission_count ?? 0) > 0 ? (
+                  <span className="rounded-full bg-slate-100 text-slate-600 px-2.5 py-0.5 text-xs font-semibold">{previewExam.delivery_count ?? 0} delivered · {(previewExam.submission_count ?? 0)} submitted</span>
+                ) : null}
+              </div>
+              {previewExam.description ? <p className="text-sm text-slate-600">{previewExam.description}</p> : null}
+              {(previewExam.questions || []).length === 0 ? (
+                <p className="text-sm text-slate-400">This exam has no preset questions.</p>
+              ) : previewExam.exam_type === 'mcq' ? (
+                (previewExam.questions || []).map((q, idx) => (
+                  <div key={idx} className="rounded-xl border border-slate-200 p-4 space-y-2">
+                    <p className="text-sm font-semibold text-slate-900">
+                      <span className="text-slate-400 mr-1.5">Q{idx + 1}.</span>{q.question_text || q.text || '—'}
+                    </p>
+                    {(Array.isArray(q.options) ? q.options : []).map((o, i) => (
+                      <p key={i} className={`text-sm ${o.key === q.correct_answer ? 'text-emerald-700 font-semibold' : 'text-slate-600'}`}>
+                        {o.key}. {o.label || o.text || '—'}{o.key === q.correct_answer ? ' ✓' : ''}
+                      </p>
+                    ))}
+                  </div>
+                ))
+              ) : (
+                (previewExam.questions || []).map((q, idx) => (
+                  <div key={idx} className="rounded-xl border border-slate-200 p-4">
+                    <p className="text-sm font-semibold text-slate-900">
+                      <span className="text-slate-400 mr-1.5">Q{idx + 1}.</span>{q.question_text || q.text || '—'}
+                    </p>
+                  </div>
+                ))
+              )}
+            </div>
+            <div className="shrink-0 px-6 py-3 border-t border-slate-100 bg-white flex justify-end gap-2">
+              <button type="button" onClick={() => setPreviewOpen(false)} className="px-4 py-2 text-sm rounded-lg bg-slate-100 hover:bg-slate-200">Close</button>
             </div>
           </div>
         </div>
