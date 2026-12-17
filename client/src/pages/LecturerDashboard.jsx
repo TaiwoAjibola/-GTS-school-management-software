@@ -2556,7 +2556,7 @@ const LecturerDashboard = () => {
                         <div className="flex flex-wrap items-start justify-between gap-2">
                           <div>
                             <p className="font-semibold text-slate-900">{sub.student_name}</p>
-                            <p className="text-xs text-slate-400">{sub.student_email} · {sub.matric_number || 'No matric'} · {sub.submitted_at ? new Date(sub.submitted_at).toLocaleString() : '—'}</p>
+                            <p className="text-xs text-slate-400">{sub.student_email} · {sub.matric_no || 'No matric'} · {sub.submitted_at ? new Date(sub.submitted_at).toLocaleString() : '—'}</p>
                           </div>
                           {sub.status === 'marked' ? (
                             <span className="rounded-full bg-emerald-50 text-emerald-700 px-2 py-0.5 text-xs font-medium">Marked · {sub.score}%</span>

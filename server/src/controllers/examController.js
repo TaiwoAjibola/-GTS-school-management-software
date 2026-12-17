@@ -954,7 +954,7 @@ export const listExamSubmissions = async (req, res, next) => {
       `SELECT es.*,
               u.full_name AS student_name,
               u.email AS student_email,
-              s.matric_number
+              s.matric_no
        FROM exam_submissions es
        JOIN students s ON s.id = es.student_id
        JOIN users u ON u.id = s.user_id

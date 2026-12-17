@@ -689,7 +689,7 @@ export const getEnrollmentsByPlan = async (req, res, next) => {
       `SELECT p.id AS plan_id, p.name AS plan_name, p.year, p.is_active,
               e.id AS enrollment_id, e.status, e.enrolled_at, e.completed_at,
               c.id AS course_id, c.title AS course_title, c.course_code,
-              s.id AS student_id, u.full_name AS student_name, s.matric_number
+              s.id AS student_id, u.full_name AS student_name, s.matric_no
        FROM enrollments e
        JOIN courses c ON c.id = e.course_id
        JOIN students s ON s.id = e.student_id
