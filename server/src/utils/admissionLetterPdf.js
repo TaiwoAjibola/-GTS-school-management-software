@@ -31,7 +31,7 @@ const safe = (v, fallback = '') => (v == null || v === '' ? fallback : String(v)
  *   studentName, admissionNo, admissionDate, effectiveDate, academicSession,
  *   programmeName, degreeAward,
  *   schoolName, schoolTagline, schoolAddress, schoolEmail, schoolPhone, schoolMotto,
- *   salutation
+ *   salutation, signatures: [{ name, title, imageBuffer }]
  * }
  */
 export const generateAdmissionLetterPdf = (data = {}) => new Promise((resolve, reject) => {
@@ -172,19 +172,33 @@ export const generateAdmissionLetterPdf = (data = {}) => new Promise((resolve, r
   doc.text('Yours in Christ', left, y)
   y = doc.y + 28
 
-  // Signatures
-  const sigY = Math.min(y, doc.page.height - 140)
-  const col1 = left
-  const col2 = left + contentW / 2
-  doc.font(fontSemi).fontSize(10.5).fillColor('#0f172a')
-  doc.text('Pastor Tony Okoroh', col1, sigY)
-  doc.font(fontBody).fontSize(10).fillColor('#334155')
-  doc.text('President', col1, doc.y)
-
-  doc.font(fontSemi).fontSize(10.5).fillColor('#0f172a')
-  doc.text('Joel Uzamere', col2, sigY)
-  doc.font(fontBody).fontSize(10).fillColor('#334155')
-  doc.text('Rector', col2, doc.y)
+  // Signatures — uploaded handwritten images, with typed name/title as fallback.
+  const provided = Array.isArray(data.signatures) ? data.signatures : []
+  const signatures = provided.length
+    ? provided
+    : [
+        { name: 'Pastor Tony Okoroh', title: 'President' },
+        { name: 'Joel Uzamere', title: 'Rector' },
+      ]
+  const sigY = Math.min(y, doc.page.height - 175)
+  const colW = contentW / 2
+  signatures.slice(0, 2).forEach((sig, i) => {
+    const x = left + i * colW
+    let textY = sigY
+    if (sig?.imageBuffer) {
+      try {
+        doc.image(sig.imageBuffer, x, sigY, { fit: [140, 52], align: 'left', valign: 'bottom' })
+        textY = sigY + 58
+      } catch {
+        // If an image is malformed, fall back to typed signature only
+        textY = sigY
+      }
+    }
+    doc.font(fontSemi).fontSize(10.5).fillColor('#0f172a')
+    doc.text(safe(sig?.name), x, textY, { width: colW - 12 })
+    doc.font(fontBody).fontSize(10).fillColor('#334155')
+    doc.text(safe(sig?.title), x, doc.y, { width: colW - 12 })
+  })
 
   doc.end()
 })

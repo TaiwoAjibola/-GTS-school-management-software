@@ -8,6 +8,7 @@ import {
   duplicateProcess,
   createAdmissionProcess,
   sendAdmissionLetter,
+  previewAdmissionLetter,
   previewProcess,
   previewWithStudent,
   sendTemplate,
@@ -18,6 +19,8 @@ import {
   listCommunicationLog,
 } from '../controllers/emailProcessController.js'
 import { authenticate, authorize } from '../middleware/auth.js'
+import { upload } from '../middleware/upload.js'
+import { listAttachments, addAttachment, removeAttachment } from '../controllers/emailAttachmentController.js'
 
 const router = Router()
 
@@ -36,8 +39,14 @@ router.delete('/:id', authorize('admin'), deleteProcess)
 // Duplicate
 router.post('/:id/duplicate', authorize('admin'), duplicateProcess)
 
+// Documents attached to a template (sent with every email from it)
+router.get('/:id/attachments', authorize('admin', 'lecturer'), listAttachments)
+router.post('/:id/attachments', authorize('admin'), upload.single('file'), addAttachment)
+router.delete('/:id/attachments/:attachmentId', authorize('admin'), removeAttachment)
+
 // Admission letters
 router.post('/admission', authorize('admin'), createAdmissionProcess)
+router.get('/admission/:studentId/preview.pdf', authorize('admin', 'lecturer'), previewAdmissionLetter)
 router.post('/admission/:studentId/send', authorize('admin'), sendAdmissionLetter)
 
 // Preview & send

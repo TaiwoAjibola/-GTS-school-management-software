@@ -2054,35 +2054,20 @@ const LecturerDashboard = () => {
     correctAnswer: 'A',
   })
 
-  const downloadExamTemplate = (type) => {
-    const csv = type === 'mcq'
-      ? 'question,option_a,option_b,option_c,option_d,correct_answer\n"Example: What is 2+2?","3","4","5","6","B"\n'
-      : 'question\n"Example: Explain the meaning of grace."\n'
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = type === 'mcq' ? 'mcq_exam_template.csv' : 'essay_exam_template.csv'
-    a.click()
-    URL.revokeObjectURL(url)
-  }
-
-  const parseCsvLine = (line) => {
-    const out = []
-    let cur = ''
-    let inQuotes = false
-    for (let i = 0; i < line.length; i++) {
-      const ch = line[i]
-      if (ch === '"') {
-        if (inQuotes && line[i + 1] === '"') { cur += '"'; i++; continue }
-        inQuotes = !inQuotes
-        continue
-      }
-      if (ch === ',' && !inQuotes) { out.push(cur.trim()); cur = ''; continue }
-      cur += ch
+  const downloadExamTemplate = async (type) => {
+    try {
+      const res = await apiClient.get(`/exams/templates/${type}/download`, { responseType: 'blob' })
+      const url = URL.createObjectURL(new Blob([res.data], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `${type}_questions_template.xlsx`
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      URL.revokeObjectURL(url)
+    } catch (err) {
+      notify(err?.response?.data?.message || 'Failed to download template')
     }
-    out.push(cur.trim())
-    return out
   }
 
   const handleExamTemplateUpload = async (e, type) => {
@@ -2090,46 +2075,19 @@ const LecturerDashboard = () => {
     e.target.value = ''
     if (!file) return
     try {
-      const text = await file.text()
-      const lines = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n').filter((l) => l.trim())
-      if (lines.length < 2) { notify('Template is empty. Add at least one question row.'); return }
-      const header = parseCsvLine(lines[0]).map((h) => h.toLowerCase().replace(/\s+/g, '_'))
-      const rows = lines.slice(1).map(parseCsvLine)
-      if (type === 'mcq') {
-        const qi = header.indexOf('question')
-        const ai = header.indexOf('option_a')
-        const bi = header.indexOf('option_b')
-        const ci = header.indexOf('option_c')
-        const di = header.indexOf('option_d')
-        const ei = header.indexOf('option_e')
-        const fi = header.indexOf('option_f')
-        const cci = header.indexOf('correct_answer')
-        if (qi < 0 || ai < 0 || bi < 0 || cci < 0) { notify('MCQ template must include: question, option_a, option_b, correct_answer.'); return }
-        const questions = rows.map((r) => {
-          const opts = [
-            { key: 'A', label: r[ai] || '' },
-            { key: 'B', label: r[bi] || '' },
-            { key: 'C', label: r[ci] || '' },
-            { key: 'D', label: r[di] || '' },
-            { key: 'E', label: r[ei] || '' },
-            { key: 'F', label: r[fi] || '' },
-          ].filter((o) => o.label.trim())
-          const correct = String(r[cci] || 'A').trim().toUpperCase().slice(0, 1) || 'A'
-          return { text: r[qi] || '', options: opts.length >= 2 ? opts : [{ key: 'A', label: '' }, { key: 'B', label: '' }], correctAnswer: correct }
-        }).filter((q) => q.text.trim() && q.options.length >= 2)
-        if (!questions.length) { notify('No valid MCQ questions found in the file.'); return }
-        setExamForm((prev) => ({ ...prev, questions }))
-        notify(`${questions.length} MCQ question(s) loaded from template.`)
-      } else {
-        const qi = header.indexOf('question')
-        if (qi < 0) { notify('Essay template must include a "question" column.'); return }
-        const questions = rows.map((r) => ({ text: r[qi] || '' })).filter((q) => q.text.trim())
-        if (!questions.length) { notify('No valid essay questions found in the file.'); return }
-        setExamForm((prev) => ({ ...prev, questions }))
-        notify(`${questions.length} essay question(s) loaded from template.`)
-      }
+      const formData = new FormData()
+      formData.append('file', file)
+      const res = await apiClient.post(`/exams/templates/${type}/upload`, formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      })
+      const questions = res.data.questions || []
+      if (!questions.length) { notify('No questions found in the workbook.'); return }
+      setExamForm((prev) => ({ ...prev, questions }))
+      const skipped = res.data.skipped ? ` ${res.data.skipped} row(s) skipped.` : ''
+      notify(`${questions.length} question(s) loaded from Excel.${skipped}`)
     } catch (err) {
-      notify(err?.message || 'Failed to read template')
+      const msg = err?.response?.data?.message
+      notify(typeof msg === 'string' ? msg : 'Failed to read the Excel file')
     }
   }
 
@@ -6115,14 +6073,14 @@ const LecturerDashboard = () => {
                   {(examForm.examType === 'mcq' || examForm.examType === 'essay') ? (
                     <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
                       <div>
-                        <p className="text-sm font-medium text-slate-800">Bulk upload questions</p>
-                        <p className="text-xs text-slate-500 mt-0.5">Download the template, fill it in, then upload it to populate the questions.</p>
+                        <p className="text-sm font-medium text-slate-800">Bulk upload questions (Excel)</p>
+                        <p className="text-xs text-slate-500 mt-0.5">Download the Excel template, fill in the Questions sheet, then upload it.</p>
                       </div>
                       <div className="flex items-center gap-2">
-                        <button type="button" onClick={() => downloadExamTemplate(examForm.examType)} className="btn btn-ghost btn-sm">Download template</button>
+                        <button type="button" onClick={() => downloadExamTemplate(examForm.examType)} className="btn btn-ghost btn-sm">Download Excel template</button>
                         <label className="btn btn-primary btn-sm cursor-pointer">
-                          Upload template
-                          <input type="file" accept=".csv" className="hidden" onChange={(e) => handleExamTemplateUpload(e, examForm.examType)} />
+                          Upload Excel file
+                          <input type="file" accept=".xlsx" className="hidden" onChange={(e) => handleExamTemplateUpload(e, examForm.examType)} />
                         </label>
                       </div>
                     </div>

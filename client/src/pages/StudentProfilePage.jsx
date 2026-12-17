@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, User, X, Mail, Phone, GraduationCap, BookOpen, Award, Layers, Clock, Activity, History as HistoryIcon, Sparkles, Hash, Building2, KeyRound, Send, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, User, X, Mail, Phone, GraduationCap, BookOpen, Award, Layers, Clock, Activity, History as HistoryIcon, Sparkles, Hash, Building2, KeyRound, Send, ShieldCheck, FileText } from 'lucide-react'
 import AppShell from '../components/AppShell'
 import Card from '../components/ui/Card'
 import Badge from '../components/ui/Badge'
@@ -139,6 +139,18 @@ export default function StudentProfilePage() {
       notify(e?.response?.data?.message || e.message || 'Failed to send admission letter')
     } finally {
       setSendingAdmission(false)
+    }
+  }
+
+  const previewAdmissionLetter = async () => {
+    if (!student?.id) { notify('Student record not found'); return }
+    try {
+      const res = await apiClient.get(`/email-processes/admission/${student.id}/preview.pdf`, { responseType: 'blob' })
+      const url = URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }))
+      window.open(url, '_blank', 'noopener,noreferrer')
+      setTimeout(() => URL.revokeObjectURL(url), 60000)
+    } catch (e) {
+      notify(e?.response?.data?.message || e.message || 'Failed to preview admission letter')
     }
   }
 
@@ -565,6 +577,13 @@ export default function StudentProfilePage() {
                   className="flex items-center justify-center gap-2 rounded-xl bg-[#4F46E5] text-white px-3 py-2 text-sm font-semibold hover:bg-[#4338ca] disabled:opacity-60 transition-colors"
                 >
                   <Send size={14} /> {sendingAdmission ? 'Sending…' : 'Send Admission Letter'}
+                </button>
+                <button
+                  type="button"
+                  onClick={previewAdmissionLetter}
+                  className="flex items-center justify-center gap-2 rounded-xl bg-[#EEF2FF] text-[#4338ca] border border-[#c7d2fe] px-3 py-2 text-sm font-semibold hover:bg-[#e0e7ff] transition-colors"
+                >
+                  <FileText size={14} /> Preview Letter
                 </button>
                 <button
                   type="button"

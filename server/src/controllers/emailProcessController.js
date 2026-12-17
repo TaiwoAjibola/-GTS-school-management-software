@@ -4,6 +4,9 @@ import { createSendJob, getSendJobStatus } from '../services/emailQueue.js'
 import { env } from '../config/env.js'
 import { testSmtpConnection } from '../services/emailService.js'
 import { generateAdmissionLetterPdf } from '../utils/admissionLetterPdf.js'
+import { loadAttachmentBuffers } from './emailAttachmentController.js'
+import { fetchActiveSignatures } from './documentSignatureController.js'
+import { fetchEmailAssetBuffer } from '../services/emailAssetStorage.js'
 
 const formatLongDate = (d) => d ? new Date(d).toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) : ''
 const formatMonthYear = (d) => (d ? new Date(d).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) : '')
@@ -195,154 +198,206 @@ export const createAdmissionProcess = async (req, res, next) => {
   }
 }
 
+// ── Build the personalised admission letter (shared by send + preview) ─
+const buildAdmissionLetter = async (studentId, { templateId, courseId } = {}) => {
+  const templateResult = await query(
+    `SELECT * FROM email_processes WHERE is_admission = TRUE AND archived = FALSE ORDER BY updated_at DESC LIMIT 1`
+  )
+  let process = templateResult.rows[0]
+  if (templateId) {
+    const specific = await query('SELECT * FROM email_processes WHERE id = $1 AND archived = FALSE', [templateId])
+    if (!specific.rows.length) throw httpError(404, 'Admission email template not found')
+    process = specific.rows[0]
+  }
+  if (!process) throw httpError(404, 'Admission email template not found. Create an admission email first.')
+
+  const studentResult = await query(
+    `SELECT s.id, s.user_id, s.matric_no, s.student_number, s.phone, s.status, s.comments, s.profile_image_url,
+            s.cohort_id, s.first_course_id, s.created_at, u.full_name, u.email, u.is_active, co.name AS cohort_name
+     FROM students s JOIN users u ON u.id = s.user_id
+     LEFT JOIN cohorts co ON co.id = s.cohort_id
+     WHERE s.id = $1`,
+    [studentId]
+  )
+  if (!studentResult.rows.length) throw httpError(404, 'Student not found')
+  const s = studentResult.rows[0]
+  if (!s.email) throw httpError(400, 'Student has no email address')
+
+  // Resolve the admission course: explicit courseId → student's first course → earliest enrollment
+  let course = null
+  const resolveCourseId = courseId ? Number(courseId) : (s.first_course_id ? Number(s.first_course_id) : null)
+  if (resolveCourseId) {
+    course = await fetchCourseWithPlan(resolveCourseId, null)
+    if (course && !course.course_title) course.course_title = course.course_name
+  }
+  if (!course) {
+    const enr = await query(
+      `SELECT e.course_id, c.title AS course_name, c.course_code, c.description AS course_description,
+              c.start_date AS course_start_date, c.end_date AS course_end_date,
+              cpi.start_date AS plan_start_date, cpi.end_date AS plan_end_date, c.lecturer_name
+       FROM enrollments e
+       JOIN courses c ON c.id = e.course_id
+       LEFT JOIN course_plan_items cpi ON cpi.course_id = e.course_id
+          AND cpi.plan_id = (SELECT p.id FROM course_plans p WHERE p.is_active = TRUE ORDER BY p.id DESC LIMIT 1)
+       WHERE e.student_id = $1 AND e.status <> 'withdrawn'
+       ORDER BY COALESCE(cpi.start_date, c.start_date, e.enrolled_at) ASC
+       LIMIT 1`,
+      [studentId]
+    )
+    if (enr.rows.length) course = enr.rows[0]
+  }
+
+  let schoolSettings = {}
+  try {
+    const settingsResult = await query("SELECT key, value FROM settings WHERE key LIKE 'school_%' OR key IN ('school_name','school_email','school_address','school_phone','short_name','logo_url')")
+    for (const row of settingsResult.rows) schoolSettings[row.key] = row.value
+  } catch {}
+
+  const courseStart = course?.course_start_date || course?.plan_start_date || course?.start_date || null
+  const admissionNo = s.matric_no || s.student_number || ''
+  const programmeName = course?.course_name || course?.course_title || 'Associate Degree Programme'
+  const academicSession = courseStart ? String(new Date(courseStart).getFullYear()) : ''
+
+  const values = {
+    student_name: s.full_name,
+    student_email: s.email,
+    student_phone: s.phone || '',
+    student_id: s.id.toString(),
+    student_status: s.status || '',
+    student_number: s.student_number || '',
+    matric_no: s.matric_no || '',
+    admission_no: admissionNo,
+    admission_date: courseStart ? formatMonthYear(courseStart) : formatMonthYear(s.created_at),
+    admission_date_long: courseStart ? formatLongDate(courseStart) : formatLongDate(s.created_at),
+    enrollment_date: s.created_at ? new Date(s.created_at).toLocaleDateString('en-US') : '',
+    cohort_name: s.cohort_name || '',
+    course_code: course?.course_code || '',
+    course_name: programmeName,
+    course_description: course?.course_description || '',
+    course_start_date: courseStart ? formatLongDate(courseStart) : '',
+    course_end_date: (course?.course_end_date || course?.plan_end_date || course?.end_date) ? formatLongDate(course.course_end_date || course.plan_end_date || course.end_date) : '',
+    academic_session: academicSession,
+    school_name: schoolSettings.school_name || 'Grace & Truth Theological Seminary',
+    school_email: schoolSettings.school_email || 'info@gtslagos.ng',
+    school_address: schoolSettings.school_address || '451A, Oluwadamilola Fashade, Omole Estate, Ojodu, Lagos.',
+    school_phone: schoolSettings.school_phone || '+234-803-2622-079',
+    short_name: schoolSettings.short_name || 'GTS',
+    logo_url: schoolSettings.logo_url || '',
+    current_date: new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }),
+    instructor_name: course?.instructor_name || course?.lecturer_name || '',
+    instructor_email: course?.instructor_email || '',
+  }
+
+  const render = (template) => (template || '').replace(/\{\{(\w+)\}\}/g, (_, key) => values[key] != null ? values[key] : `{{${key}}}`)
+
+  const toPlainHtml = (text) => {
+    const raw = text || ''
+    const withBreaks = raw.replace(/\r\n/g, '\n').replace(/\n/g, '<br>')
+    return `<div style="font-family:Arial,sans-serif;white-space:pre-wrap;line-height:1.6">${withBreaks}</div>`
+  }
+
+  const subject = render(process.subject_template)
+  let body
+  if (process.rich_body) {
+    values.message = toPlainHtml(render(process.body_template))
+    body = render(process.rich_body)
+  } else {
+    body = toPlainHtml(render(process.body_template))
+  }
+
+  // Load the configured signatories (handwritten images + typed fallback)
+  const signatureRows = await fetchActiveSignatures()
+  const signatures = await Promise.all(signatureRows.map(async (s) => ({
+    name: s.signatory_name,
+    title: s.title,
+    imageBuffer: s.image_url ? await fetchEmailAssetBuffer(s.image_url).catch(() => null) : null,
+  })))
+
+  // Generate dynamic admission letter PDF
+  const pdfBuffer = await generateAdmissionLetterPdf({
+    signatures,
+    studentName: values.student_name,
+    admissionNo: values.admission_no,
+    admissionDate: values.admission_date,
+    effectiveDate: courseStart ? formatDayMonthYear(courseStart) : values.admission_date,
+    academicSession: values.academic_session,
+    programmeName: values.course_name,
+    degreeAward: 'Associate of Arts (AA) in Theology',
+    schoolName: values.school_name,
+    schoolAddress: values.school_address,
+    schoolEmail: values.school_email,
+    schoolPhone: values.school_phone,
+  })
+
+  const safeName = (values.student_name || 'Student').replace(/[^a-zA-Z0-9 _.-]/g, '').trim() || 'Student'
+  const filename = `Admission_Letter_${safeName.replace(/\s+/g, '_')}.pdf`
+
+  return {
+    process,
+    student: s,
+    values,
+    subject,
+    body,
+    pdfBuffer,
+    filename,
+    courseId: course?.course_id || course?.id || resolveCourseId || null,
+  }
+}
+
 // ── Send the admission letter email to a single student ────────────
-// Renders the admission email cover and attaches a dynamically generated
-// admission letter PDF (personalized per student).
 export const sendAdmissionLetter = async (req, res, next) => {
   try {
     const studentId = Number(req.params.studentId)
-    const { templateId, courseId } = req.body || {}
     if (!studentId) throw httpError(400, 'studentId is required')
+    const { templateId, courseId } = req.body || {}
+    const letter = await buildAdmissionLetter(studentId, { templateId, courseId })
 
-    const templateResult = await query(
-      `SELECT * FROM email_processes WHERE is_admission = TRUE AND archived = FALSE ORDER BY updated_at DESC LIMIT 1`
-    )
-    let process = templateResult.rows[0]
-    if (templateId) {
-      const specific = await query('SELECT * FROM email_processes WHERE id = $1 AND archived = FALSE', [templateId])
-      if (!specific.rows.length) throw httpError(404, 'Admission email template not found')
-      process = specific.rows[0]
-    }
-    if (!process) throw httpError(404, 'Admission email template not found. Create an admission email first.')
-
-    const studentResult = await query(
-      `SELECT s.id, s.user_id, s.matric_no, s.student_number, s.phone, s.status, s.comments, s.profile_image_url,
-              s.cohort_id, s.first_course_id, s.created_at, u.full_name, u.email, u.is_active, co.name AS cohort_name
-       FROM students s JOIN users u ON u.id = s.user_id
-       LEFT JOIN cohorts co ON co.id = s.cohort_id
-       WHERE s.id = $1`,
-      [studentId]
-    )
-    if (!studentResult.rows.length) throw httpError(404, 'Student not found')
-    const s = studentResult.rows[0]
-    if (!s.email) throw httpError(400, 'Student has no email address')
-
-    // Resolve the admission course: explicit courseId → student's first course → earliest enrollment
-    let course = null
-    const resolveCourseId = courseId ? Number(courseId) : (s.first_course_id ? Number(s.first_course_id) : null)
-    if (resolveCourseId) {
-      course = await fetchCourseWithPlan(resolveCourseId, null)
-      if (course && !course.course_title) course.course_title = course.course_name
-    }
-    if (!course) {
-      const enr = await query(
-        `SELECT e.course_id, c.title AS course_name, c.course_code, c.description AS course_description,
-                c.start_date AS course_start_date, c.end_date AS course_end_date,
-                cpi.start_date AS plan_start_date, cpi.end_date AS plan_end_date, c.lecturer_name
-         FROM enrollments e
-         JOIN courses c ON c.id = e.course_id
-         LEFT JOIN course_plan_items cpi ON cpi.course_id = e.course_id
-            AND cpi.plan_id = (SELECT p.id FROM course_plans p WHERE p.is_active = TRUE ORDER BY p.id DESC LIMIT 1)
-         WHERE e.student_id = $1 AND e.status <> 'withdrawn'
-         ORDER BY COALESCE(cpi.start_date, c.start_date, e.enrolled_at) ASC
-         LIMIT 1`,
-        [studentId]
-      )
-      if (enr.rows.length) course = enr.rows[0]
-    }
-
-    let schoolSettings = {}
-    try {
-      const settingsResult = await query("SELECT key, value FROM settings WHERE key LIKE 'school_%' OR key IN ('school_name','school_email','school_address','school_phone','short_name','logo_url')")
-      for (const row of settingsResult.rows) schoolSettings[row.key] = row.value
-    } catch {}
-
-    const courseStart = course?.course_start_date || course?.plan_start_date || course?.start_date || null
-    const admissionNo = s.matric_no || s.student_number || ''
-    const programmeName = course?.course_name || course?.course_title || 'Associate Degree Programme'
-    const academicSession = courseStart ? String(new Date(courseStart).getFullYear()) : ''
-
-    const values = {
-      student_name: s.full_name,
-      student_email: s.email,
-      student_phone: s.phone || '',
-      student_id: s.id.toString(),
-      student_status: s.status || '',
-      student_number: s.student_number || '',
-      matric_no: s.matric_no || '',
-      admission_no: admissionNo,
-      admission_date: courseStart ? formatMonthYear(courseStart) : formatMonthYear(s.created_at),
-      admission_date_long: courseStart ? formatLongDate(courseStart) : formatLongDate(s.created_at),
-      enrollment_date: s.created_at ? new Date(s.created_at).toLocaleDateString('en-US') : '',
-      cohort_name: s.cohort_name || '',
-      course_code: course?.course_code || '',
-      course_name: programmeName,
-      course_description: course?.course_description || '',
-      course_start_date: courseStart ? formatLongDate(courseStart) : '',
-      course_end_date: (course?.course_end_date || course?.plan_end_date || course?.end_date) ? formatLongDate(course.course_end_date || course.plan_end_date || course.end_date) : '',
-      academic_session: academicSession,
-      school_name: schoolSettings.school_name || 'Grace & Truth Theological Seminary',
-      school_email: schoolSettings.school_email || 'info@gtslagos.ng',
-      school_address: schoolSettings.school_address || '451A, Oluwadamilola Fashade, Omole Estate, Ojodu, Lagos.',
-      school_phone: schoolSettings.school_phone || '+234-803-2622-079',
-      short_name: schoolSettings.short_name || 'GTS',
-      logo_url: schoolSettings.logo_url || '',
-      current_date: new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }),
-      instructor_name: course?.instructor_name || course?.lecturer_name || '',
-      instructor_email: course?.instructor_email || '',
-    }
-
-    const render = (template) => (template || '').replace(/\{\{(\w+)\}\}/g, (_, key) => values[key] != null ? values[key] : `{{${key}}}`)
-
-    const toPlainHtml = (text) => {
-      const raw = text || ''
-      const withBreaks = raw.replace(/\r\n/g, '\n').replace(/\n/g, '<br>')
-      return `<div style="font-family:Arial,sans-serif;white-space:pre-wrap;line-height:1.6">${withBreaks}</div>`
-    }
-
-    const subject = render(process.subject_template)
-    let body
-    if (process.rich_body) {
-      values.message = toPlainHtml(render(process.body_template))
-      body = render(process.rich_body)
-    } else {
-      body = toPlainHtml(render(process.body_template))
-    }
-
-    // Generate dynamic admission letter PDF
-    const pdfBuffer = await generateAdmissionLetterPdf({
-      studentName: values.student_name,
-      admissionNo: values.admission_no,
-      admissionDate: values.admission_date,
-      effectiveDate: courseStart ? formatDayMonthYear(courseStart) : values.admission_date,
-      academicSession: values.academic_session,
-      programmeName: values.course_name,
-      degreeAward: 'Associate of Arts (AA) in Theology',
-      schoolName: values.school_name,
-      schoolAddress: values.school_address,
-      schoolEmail: values.school_email,
-      schoolPhone: values.school_phone,
-    })
-
-    const safeName = (values.student_name || 'Student').replace(/[^a-zA-Z0-9 _.-]/g, '').trim() || 'Student'
-    const filename = `Admission_Letter_${safeName.replace(/\s+/g, '_')}.pdf`
-
+    const processAttachments = await loadAttachmentBuffers(letter.process.id)
     const jobId = createSendJob({
       recipients: [{
-        email: s.email,
-        subject,
-        body,
-        attachments: [{ filename, content: pdfBuffer, contentType: 'application/pdf' }],
+        email: letter.student.email,
+        subject: letter.subject,
+        body: letter.body,
+        attachments: [
+          ...processAttachments,
+          { filename: letter.filename, content: letter.pdfBuffer, contentType: 'application/pdf' },
+        ],
       }],
-      processId: process.id,
-      subjectTemplate: process.subject_template,
-      bodyTemplate: process.body_template,
-      channel: process.channel || 'email',
+      processId: letter.process.id,
+      subjectTemplate: letter.process.subject_template,
+      bodyTemplate: letter.process.body_template,
+      channel: letter.process.channel || 'email',
       senderId: req.user.userId,
-      courseId: course?.course_id || course?.id || resolveCourseId || null,
+      courseId: letter.courseId,
     })
 
-    res.json({ jobId, message: 'Admission letter (with PDF attachment) queued', student: { id: s.id, full_name: s.full_name, email: s.email, admission_no: values.admission_no } })
+    res.json({
+      jobId,
+      message: 'Admission letter (with PDF attachment) queued',
+      student: {
+        id: letter.student.id,
+        full_name: letter.student.full_name,
+        email: letter.student.email,
+        admission_no: letter.values.admission_no,
+      },
+    })
+  } catch (error) {
+    next(error)
+  }
+}
+
+// ── Preview the generated admission letter PDF ─────────────────────
+export const previewAdmissionLetter = async (req, res, next) => {
+  try {
+    const studentId = Number(req.params.studentId)
+    if (!studentId) throw httpError(400, 'studentId is required')
+    const { pdfBuffer, filename } = await buildAdmissionLetter(studentId, {
+      templateId: req.query.templateId || req.body?.templateId,
+      courseId: req.query.courseId || req.body?.courseId,
+    })
+    res.setHeader('Content-Type', 'application/pdf')
+    res.setHeader('Content-Disposition', `inline; filename="${filename}"`)
+    res.end(pdfBuffer)
   } catch (error) {
     next(error)
   }
@@ -665,6 +720,7 @@ export const sendTemplate = async (req, res, next) => {
     if (!procResult.rows.length) throw httpError(404, 'Template not found or archived')
 
     const process = procResult.rows[0]
+    const attachments = await loadAttachmentBuffers(process.id)
 
     const students = await query(
       `SELECT s.id, u.full_name, u.email, s.phone, s.status, s.matric_no, s.created_at, co.name AS cohort_name
@@ -796,6 +852,7 @@ export const sendTemplate = async (req, res, next) => {
         email: s.email,
         subject,
         body,
+        attachments,
       }
     })
 

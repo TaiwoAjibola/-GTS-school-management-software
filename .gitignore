@@ -11,7 +11,11 @@ dist/
 build/
 
 # Uploads (user-generated files)
-server/uploads/
+server/uploads/*
+# Exception: bundled default signatures used by generated documents
+!server/uploads/signatures/
+server/uploads/signatures/*
+!server/uploads/signatures/*.png
 
 # Backup files
 *.backup

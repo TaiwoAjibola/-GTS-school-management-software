@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { X, Eye, Send, Copy, Trash2, Plus, Search, Variable, Pen, Mail, Users, BookOpen, LayoutTemplate, MailPlus } from 'lucide-react'
+import { X, Eye, Send, Copy, Trash2, Plus, Search, Variable, Pen, Mail, Users, BookOpen, LayoutTemplate, MailPlus, Paperclip, FileText } from 'lucide-react'
 import apiClient from '../api/client'
 import WysiwygEditor from './WysiwygEditor'
 import { useDialog } from './useDialog'
@@ -67,6 +67,14 @@ export default function EmailProcesses({ notify }) {
   const [sendPreview, setSendPreview] = useState(null)
   const [sendStep, setSendStep] = useState('recipients')
   const [sendResult, setSendResult] = useState(null)
+
+  const [attachments, setAttachments] = useState([])
+  const [attachmentUploading, setAttachmentUploading] = useState(false)
+  const [signatures, setSignatures] = useState([])
+  const [signatureFiles, setSignatureFiles] = useState({})
+  const [signatureRemove, setSignatureRemove] = useState({})
+  const [signatureOpen, setSignatureOpen] = useState(false)
+  const [signatureSaving, setSignatureSaving] = useState(false)
 
   const bodyRef = useRef(null)
   const bodyEditorRef = useRef(null)
@@ -141,9 +149,84 @@ export default function EmailProcesses({ notify }) {
     } catch { /* formats optional */ }
   }
 
+  const loadAttachments = async (id) => {
+    if (!id) { setAttachments([]); return }
+    try {
+      const res = await apiClient.get(`/email-processes/${id}/attachments`)
+      setAttachments(res.data || [])
+    } catch { setAttachments([]) }
+  }
+
+  const handleAttachmentUpload = async (e) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file || !selectedId) return
+    setAttachmentUploading(true)
+    try {
+      const fd = new FormData()
+      fd.append('file', file)
+      const res = await apiClient.post(`/email-processes/${selectedId}/attachments`, fd, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      })
+      setAttachments((prev) => [...prev, res.data])
+      notify('Document attached to this email')
+    } catch (err) {
+      notify(err?.response?.data?.message || 'Upload failed')
+    } finally { setAttachmentUploading(false) }
+  }
+
+  const removeAttachment = async (a) => {
+    if (!(await dialogConfirm(`Remove "${a.filename}" from this email?`, { title: 'Remove attachment', confirmLabel: 'Remove' }))) return
+    try {
+      await apiClient.delete(`/email-processes/${selectedId}/attachments/${a.id}`)
+      setAttachments((prev) => prev.filter((x) => x.id !== a.id))
+      notify('Attachment removed')
+    } catch { notify('Remove failed') }
+  }
+
+  const loadSignatures = async () => {
+    try {
+      const res = await apiClient.get('/document-signatures')
+      setSignatures(res.data || [])
+    } catch { setSignatures([]) }
+  }
+
+  const openSignatures = async () => {
+    await loadSignatures()
+    setSignatureFiles({})
+    setSignatureRemove({})
+    setSignatureOpen(true)
+  }
+
+  const updateSignatureField = (id, field, value) => {
+    setSignatures((prev) => prev.map((s) => (s.id === id ? { ...s, [field]: value } : s)))
+  }
+
+  const saveSignature = async (sig) => {
+    setSignatureSaving(true)
+    try {
+      const fd = new FormData()
+      fd.append('role_key', sig.role_key)
+      fd.append('signatory_name', sig.signatory_name)
+      fd.append('title', sig.title)
+      if (signatureFiles[sig.id]) fd.append('image', signatureFiles[sig.id])
+      if (signatureRemove[sig.id]) fd.append('remove_image', 'true')
+      const res = await apiClient.post('/document-signatures', fd, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      })
+      setSignatures((prev) => prev.map((s) => (s.id === sig.id ? res.data : s)))
+      setSignatureFiles((prev) => ({ ...prev, [sig.id]: null }))
+      setSignatureRemove((prev) => ({ ...prev, [sig.id]: false }))
+      notify('Signature saved')
+    } catch (err) {
+      notify(err?.response?.data?.message || 'Failed to save signature')
+    } finally { setSignatureSaving(false) }
+  }
+
   const selectTemplate = (t) => {
     setSelectedId(t.id)
     setIsNew(false)
+    loadAttachments(t.id)
     setFormatId('')
     setForm({
       name: t.name || '',
@@ -156,6 +239,7 @@ export default function EmailProcesses({ notify }) {
   const newTemplate = () => {
     setSelectedId(null)
     setIsNew(true)
+    setAttachments([])
     setFormatId('')
     setForm({ name: '', subject_template: '', body_template: '', rich_body: '' })
   }
@@ -178,6 +262,7 @@ export default function EmailProcesses({ notify }) {
         const res = await apiClient.post('/email-processes', form)
         setSelectedId(res.data.id)
         setIsNew(false)
+        await loadAttachments(res.data.id)
         notify('Template created')
       } else {
         await apiClient.patch(`/email-processes/${selectedId}`, form)
@@ -193,7 +278,7 @@ export default function EmailProcesses({ notify }) {
     if (!(await dialogConfirm(`"${name}" will be permanently deleted.`, { title: 'Delete template', confirmLabel: 'Delete' }))) return
     try {
       await apiClient.delete(`/email-processes/${id}`)
-      if (selectedId === id) { setSelectedId(null); setIsNew(false); setFormatId(''); setForm({ name: '', subject_template: '', body_template: '', rich_body: '' }) }
+      if (selectedId === id) { setSelectedId(null); setIsNew(false); setAttachments([]); setFormatId(''); setForm({ name: '', subject_template: '', body_template: '', rich_body: '' }) }
       notify('Template deleted')
       await loadTemplates()
     } catch { notify('Delete failed') }
@@ -214,6 +299,7 @@ export default function EmailProcesses({ notify }) {
       const t = res.data
       setSelectedId(t.id)
       setIsNew(false)
+      await loadAttachments(t.id)
       setFormatId('')
       setForm({
         name: t.name || 'Admission Offer',
@@ -632,6 +718,10 @@ export default function EmailProcesses({ notify }) {
                 {isNew ? 'New Template' : selectedTemplate?.name || 'Edit Template'}
               </h3>
               <div className="flex items-center gap-2">
+                <button type="button" onClick={openSignatures}
+                  className="flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900 px-3 py-1.5 rounded-lg hover:bg-slate-100 transition-colors"
+                  title="Manage signatures used on the admission letter"
+                ><Pen size={14} /> Signatures</button>
                 {selectedId && (
                   <>
                     <button type="button" onClick={() => handlePreview(selectedId)} disabled={previewLoading}
@@ -727,6 +817,37 @@ export default function EmailProcesses({ notify }) {
                       ]}
                     />
                   </div>
+                )}
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-semibold text-slate-800 flex items-center gap-1.5"><Paperclip size={13} /> Attached documents</p>
+                    <p className="text-[11px] text-slate-500 mt-0.5">These files are sent with every email from this template.</p>
+                  </div>
+                  {selectedId ? (
+                    <label className="shrink-0 inline-flex items-center gap-1 rounded-lg bg-slate-900 text-white px-3 py-1.5 text-[11px] font-medium cursor-pointer hover:bg-slate-800">
+                      <FileText size={12} /> {attachmentUploading ? 'Uploading…' : 'Attach file'}
+                      <input type="file" className="hidden" accept=".pdf,.doc,.docx,.xls,.xlsx,.txt,.csv,image/*" onChange={handleAttachmentUpload} />
+                    </label>
+                  ) : (
+                    <span className="text-[11px] text-slate-400 shrink-0">Save template first</span>
+                  )}
+                </div>
+                {attachments.length ? (
+                  <div className="space-y-1.5">
+                    {attachments.map((a) => (
+                      <div key={a.id} className="flex items-center justify-between gap-2 rounded-lg bg-white border border-slate-200 px-3 py-2">
+                        <span className="text-xs text-slate-700 truncate">{a.filename}</span>
+                        <button type="button" onClick={() => removeAttachment(a)} className="text-slate-400 hover:text-rose-600 shrink-0" title="Remove attachment">
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-slate-400">No documents attached yet.</p>
                 )}
               </div>
             </div>
@@ -1173,6 +1294,87 @@ export default function EmailProcesses({ notify }) {
                 )}
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* ── Document Signatures Modal ── */}
+      {signatureOpen && (
+        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={() => setSignatureOpen(false)}>
+          <div className="bg-white rounded-[24px] shadow-2xl border border-slate-200 max-w-2xl w-full max-h-[85vh] flex flex-col overflow-hidden isolate" onClick={(e) => e.stopPropagation()}>
+            <div className="shrink-0 px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-4">
+              <div>
+                <h3 className="font-semibold text-slate-900 flex items-center gap-1.5"><Pen size={16} /> Document Signatures</h3>
+                <p className="text-xs text-slate-500 mt-0.5">These are stamped onto generated documents such as the admission letter.</p>
+              </div>
+              <button type="button" onClick={() => setSignatureOpen(false)} className="p-1 hover:bg-slate-100 rounded-lg shrink-0"><X size={18} /></button>
+            </div>
+            <div className="flex-1 min-h-0 overflow-y-auto p-6 space-y-3">
+              {signatures.length === 0 && (
+                <p className="text-sm text-slate-400 text-center py-6">No signatories configured.</p>
+              )}
+              {signatures.map((sig) => (
+                <div key={sig.id} className="rounded-xl border border-slate-200 p-4 space-y-3">
+                  <div className="grid grid-cols-2 gap-3">
+                    <label className="text-xs text-slate-600 block">
+                      Name
+                      <input
+                        className="mt-1 w-full border rounded-lg px-3 py-2 text-sm"
+                        value={sig.signatory_name || ''}
+                        onChange={(e) => updateSignatureField(sig.id, 'signatory_name', e.target.value)}
+                      />
+                    </label>
+                    <label className="text-xs text-slate-600 block">
+                      Title
+                      <input
+                        className="mt-1 w-full border rounded-lg px-3 py-2 text-sm"
+                        value={sig.title || ''}
+                        onChange={(e) => updateSignatureField(sig.id, 'title', e.target.value)}
+                      />
+                    </label>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <div className="h-14 w-36 rounded-lg border border-dashed border-slate-300 bg-slate-50 flex items-center justify-center overflow-hidden shrink-0">
+                      {signatureRemove[sig.id] ? (
+                        <span className="text-[10px] text-slate-400 text-center px-1">Image will be removed</span>
+                      ) : sig.image_url ? (
+                        <img src={sig.image_url} alt={`${sig.signatory_name} signature`} className="max-h-12 max-w-full object-contain p-1" />
+                      ) : (
+                        <span className="text-[10px] text-slate-400 text-center px-1">No image uploaded</span>
+                      )}
+                    </div>
+                    <label className="inline-flex items-center gap-1 rounded-lg bg-slate-900 text-white px-3 py-2 text-xs font-medium cursor-pointer hover:bg-slate-800">
+                      <Pen size={12} /> {signatureFiles[sig.id] ? 'Change image' : 'Upload signature'}
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        className="hidden"
+                        onChange={(e) => setSignatureFiles((prev) => ({ ...prev, [sig.id]: e.target.files?.[0] }))}
+                      />
+                    </label>
+                    {signatureFiles[sig.id] && (
+                      <span className="text-[11px] text-slate-500 truncate max-w-[160px]">{signatureFiles[sig.id].name}</span>
+                    )}
+                    {sig.image_url && !signatureRemove[sig.id] && (
+                      <button type="button" onClick={() => setSignatureRemove((prev) => ({ ...prev, [sig.id]: true }))}
+                        className="text-[11px] text-rose-600 hover:underline">Remove image</button>
+                    )}
+                    {signatureRemove[sig.id] && (
+                      <button type="button" onClick={() => setSignatureRemove((prev) => ({ ...prev, [sig.id]: false }))}
+                        className="text-[11px] text-slate-500 hover:underline">Undo</button>
+                    )}
+                    <button type="button" disabled={signatureSaving} onClick={() => saveSignature(sig)}
+                      className="ml-auto rounded-lg bg-indigo-600 text-white px-4 py-2 text-xs font-medium hover:bg-indigo-700 disabled:opacity-50">
+                      {signatureSaving ? 'Saving…' : 'Save signature'}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="shrink-0 px-6 py-3 border-t border-slate-100 flex items-center justify-between gap-3">
+              <p className="text-[11px] text-slate-400">Transparent PNG works best.</p>
+              <button type="button" onClick={() => setSignatureOpen(false)} className="px-4 py-2 text-sm rounded-lg bg-slate-100 hover:bg-slate-200">Done</button>
+            </div>
           </div>
         </div>
       )}

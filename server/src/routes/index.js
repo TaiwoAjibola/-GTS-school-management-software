@@ -17,6 +17,7 @@ import settingsRoutes from './settingsRoutes.js'
 import formRoutes from './formRoutes.js'
 import emailProcessRoutes from './emailProcessRoutes.js'
 import emailFormatRoutes from './emailFormatRoutes.js'
+import documentSignatureRoutes from './documentSignatureRoutes.js'
 import imageRoutes from './imageRoutes.js'
 import credentialRoutes from './credentialRoutes.js'
 import reportRoutes from './reportRoutes.js'
@@ -60,6 +61,7 @@ router.use('/settings', settingsRoutes)
 router.use('/forms', formRoutes)
 router.use('/email-processes', emailProcessRoutes)
 router.use('/email-formats', emailFormatRoutes)
+router.use('/document-signatures', documentSignatureRoutes)
 router.use('/images', imageRoutes)
 router.use('/credentials', credentialRoutes)
 router.use('/reports', reportRoutes)

@@ -23,7 +23,9 @@ import {
   listMarkingExams,
   setExamResultsRelease,
 } from '../controllers/examController.js'
+import { downloadExamTemplate, uploadExamTemplate } from '../controllers/examTemplateController.js'
 import { authenticate, authorize } from '../middleware/auth.js'
+import { upload } from '../middleware/upload.js'
 
 const router = Router()
 
@@ -34,6 +36,8 @@ router.post('/public/:token/save-draft', savePublicExamDraft)
 router.post('/public/:token/submit', submitPublicQuiz)
 
 router.use(authenticate)
+router.get('/templates/:type/download', authorize('lecturer', 'admin'), downloadExamTemplate)
+router.post('/templates/:type/upload', authorize('lecturer', 'admin'), upload.single('file'), uploadExamTemplate)
 router.get('/eligible/:courseId', authorize('lecturer', 'admin'), getExamEligibleStudents)
 router.get('/eligible/batch/:batchId', authorize('lecturer', 'admin'), getExamEligibleStudentsByBatch)
 router.get('/course/:courseId', authorize('lecturer', 'admin'), listExamsByCourse)
