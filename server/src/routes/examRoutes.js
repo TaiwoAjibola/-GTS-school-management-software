@@ -11,6 +11,7 @@ import {
   unlockPublicQuiz,
   savePublicExamDraft,
   submitPublicQuiz,
+  startPublicExam,
   listExamSubmissions,
   sendExamResults,
   submitStudentExam,
@@ -34,6 +35,7 @@ const router = Router()
 // Public MCQ/Essay take flow (no auth — access code identifies the student)
 router.get('/public/:token', getPublicQuiz)
 router.post('/public/:token/unlock', unlockPublicQuiz)
+router.post('/public/:token/start', startPublicExam)
 router.post('/public/:token/save-draft', savePublicExamDraft)
 router.post('/public/:token/submit', submitPublicQuiz)
 

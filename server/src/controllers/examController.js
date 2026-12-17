@@ -578,7 +578,7 @@ export const unlockPublicQuiz = async (req, res, next) => {
 
     const deliveryResult = await query(
       `SELECT d.id AS delivery_id, d.student_id, d.access_code, d.unlocked_at, d.started_at, d.draft_answers, d.draft_saved_at,
-              u.full_name AS student_name, u.email AS student_email
+              u.full_name AS student_name, u.email AS student_email, s.profile_image_url
        FROM exam_deliveries d
        JOIN students s ON s.id = d.student_id
        JOIN users u ON u.id = s.user_id
@@ -588,15 +588,9 @@ export const unlockPublicQuiz = async (req, res, next) => {
     if (!deliveryResult.rows.length) throw httpError(403, 'Invalid access code')
     const delivery = deliveryResult.rows[0]
 
-    // Anchor the timer on first unlock — every later unlock resumes the same countdown
-    let startedAt = getAttemptStart(delivery)
-    if (!startedAt) {
-      const started = await query(
-        `UPDATE exam_deliveries SET started_at = NOW(), unlocked_at = COALESCE(unlocked_at, NOW()) WHERE id = $1 RETURNING started_at`,
-        [delivery.delivery_id]
-      )
-      startedAt = started.rows[0].started_at
-    }
+    // Timer is anchored when the student clicks "Start Exam" (see startPublicExam).
+    // until then, the full duration is offered so they can review before starting.
+    const startedAt = getAttemptStart(delivery)
 
     // Server-computed remaining time (authoritative; duration_minutes = null → untimed)
     const remainingSeconds = remainingSecondsFor(exam, startedAt, now)
@@ -665,9 +659,11 @@ export const unlockPublicQuiz = async (req, res, next) => {
       due_date: exam.due_date,
       duration_minutes: exam.duration_minutes,
       remaining_seconds: remainingSeconds,
+      started_at: startedAt,
       exam_type: exam.exam_type,
       course_title: exam.course_title,
       student_name: delivery.student_name,
+      student_profile_image_url: delivery.profile_image_url || null,
       delivery_id: delivery.delivery_id,
       already_submitted: existing.rows.length > 0,
       submission: existing.rows[0] || null,
@@ -740,6 +736,52 @@ const upsertMcqResult = async (db, exam, studentId, score, now = new Date()) => 
   }
 }
 
+// Start a public quiz: anchors the timer on first start (later starts resume
+// the same countdown). Requires the access code, exactly like unlock/submit.
+export const startPublicExam = async (req, res, next) => {
+  try {
+    const { token } = req.params
+    const accessCode = String(req.body?.accessCode || req.body?.access_code || '').trim().toUpperCase()
+    if (!token || !accessCode) throw httpError(400, 'Access code is required')
+
+    const examResult = await query(
+      `SELECT id, title, exam_type, duration_minutes, open_at, close_at
+       FROM exams
+       WHERE public_token = $1 AND exam_type IN ('mcq','essay')`,
+      [token]
+    )
+    if (!examResult.rows.length) throw httpError(404, 'Quiz not found')
+    const exam = examResult.rows[0]
+
+    const now = new Date()
+    const windowErr = examWindowError(exam, now)
+    if (windowErr) throw windowErr
+
+    const deliveryResult = await query(
+      `SELECT id AS delivery_id, access_code, started_at, unlocked_at
+       FROM exam_deliveries
+       WHERE exam_id = $1 AND UPPER(access_code) = $2`,
+      [exam.id, accessCode]
+    )
+    if (!deliveryResult.rows.length) throw httpError(403, 'Invalid access code')
+    const delivery = deliveryResult.rows[0]
+
+    // Anchor the timer on first start — every later start resumes the same countdown
+    let startedAt = getAttemptStart(delivery)
+    if (!startedAt) {
+      const started = await query(
+        `UPDATE exam_deliveries SET started_at = NOW(), unlocked_at = COALESCE(unlocked_at, NOW()) WHERE id = $1 RETURNING started_at`,
+        [delivery.delivery_id]
+      )
+      startedAt = started.rows[0].started_at
+    }
+
+    const remainingSeconds = remainingSecondsFor(exam, startedAt, now)
+    res.json({ started_at: startedAt, remaining_seconds: remainingSeconds })
+  } catch (error) {
+    next(error)
+  }
+}
 
 export const savePublicExamDraft = async (req, res, next) => {
   try {
@@ -1070,7 +1112,7 @@ const buildTakePayload = async (db, exam, student, delivery, submission) => {
   }));
   return {
     exam: { id: exam.id, title: exam.title, description: exam.description, due_date: exam.due_date, exam_type: exam.exam_type, duration_minutes: exam.duration_minutes, course_title: exam.course_title },
-    student: { id: student.id, full_name: student.full_name || student.student_name, email: student.email || student.student_email, matric_no: student.matric_no || null },
+    student: { id: student.id, full_name: student.full_name || student.student_name, email: student.email || student.student_email, matric_no: student.matric_no || null, profile_image_url: student.profile_image_url || null },
     started_at: startedAt,
     remaining_seconds: remainingSeconds,
     duration_minutes: exam.duration_minutes,
@@ -1107,7 +1149,7 @@ export const getStudentExamTake = async (req, res, next) => {
     let delivery = (await query(`SELECT id, started_at, unlocked_at, draft_answers, draft_saved_at FROM exam_deliveries WHERE exam_id=$1 AND student_id=$2`, [examId, student.id])).rows[0];
     if (!delivery) delivery = await getOrCreateDelivery(query, examId, student.id);
 
-    const studentInfo = (await query(`SELECT s.id, u.full_name, u.email, s.matric_no FROM students s JOIN users u ON u.id=s.user_id WHERE s.id=$1`, [student.id])).rows[0];
+    const studentInfo = (await query(`SELECT s.id, u.full_name, u.email, s.matric_no, s.profile_image_url FROM students s JOIN users u ON u.id=s.user_id WHERE s.id=$1`, [student.id])).rows[0];
     let startedAt = getAttemptStart(delivery);
 
     // If already started, handle expiry auto-submit on resume
