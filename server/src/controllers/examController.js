@@ -1231,10 +1231,10 @@ export const markSubmission = async (req, res, next) => {
 
     const update = await client.query(
       `UPDATE exam_submissions
-       SET status = 'marked', feedback_text = $1, graded_by = $2, graded_at = NOW()
-       WHERE id = $3 AND exam_id = $4
+       SET status = 'marked', score = $1, feedback_text = $2, graded_by = $3, graded_at = NOW()
+       WHERE id = $4 AND exam_id = $5
        RETURNING *`,
-      [feedback || null, gradedBy, submissionId, examId]
+      [numericScore, feedback || null, gradedBy, submissionId, examId]
     )
     if (!update.rows.length) throw httpError(404, 'Submission not found')
 

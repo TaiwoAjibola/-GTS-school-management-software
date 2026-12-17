@@ -46,8 +46,22 @@ const NavItem = ({ item, onNavigate, mobile = false }) => {
 }
 
 const NavContent = ({ groups = [], navItems = [], onNavigate, mobile = false }) => {
+  const navRef = useState(null)[0]
   return (
-    <nav className={`space-y-6 overflow-y-auto flex-1 min-h-0 -mx-2 px-2 pr-1 [scrollbar-width:thin] ${mobile ? 'mt-4 space-y-7 pb-4' : 'mt-6 space-y-7'}`}>
+    <nav
+      ref={(el) => {
+        // restore scroll position (AppShell remounts per-page)
+        if (!el || mobile) return
+        const key = 'gts-nav-scroll'
+        const saved = sessionStorage.getItem(key)
+        if (saved && !el.dataset.restored) {
+          el.scrollTop = Number(saved)
+          el.dataset.restored = '1'
+        }
+        el.onscroll = () => sessionStorage.setItem(key, String(el.scrollTop))
+      }}
+      className={`space-y-6 overflow-y-auto flex-1 min-h-0 -mx-2 px-2 pr-1 [scrollbar-width:thin] ${mobile ? 'mt-4 space-y-7 pb-4' : 'mt-6 space-y-7'}`}
+    >
       {navItems.length ? (
         <div className="space-y-1">
           {navItems.map((item) => (
@@ -169,7 +183,7 @@ const AppShell = ({ title, navItems = [], groups = [], children }) => {
         </div>
 
         <motion.div
-          className="flex-1 min-h-0 overflow-hidden flex flex-col"
+          className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-col"
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
