@@ -427,13 +427,23 @@ export const enrollStudentToCourse = async (req, res, next) => {
 export const bulkEnrollStudents = async (req, res, next) => {
   const client = await pool.connect()
   try {
-    const { courseId, studentIds } = req.body
+    const { courseId, studentIds, batchId } = req.body
     if (!courseId || !Array.isArray(studentIds) || studentIds.length === 0) {
       throw httpError(400, 'courseId and a non-empty studentIds array are required')
     }
 
     const courseResult = await client.query(`SELECT id FROM courses WHERE id = $1`, [courseId])
     if (!courseResult.rows.length) throw httpError(404, 'Course not found')
+
+    // Optional: enroll into a batch (for the "by batch" flow).
+    let resolvedBatchId = null
+    if (batchId) {
+      const batchResult = await client.query('SELECT id, course_id FROM batches WHERE id = $1', [batchId])
+      const batch = batchResult.rows[0]
+      if (!batch) throw httpError(404, 'Batch not found')
+      if (Number(batch.course_id) !== Number(courseId)) throw httpError(400, 'Batch does not belong to this course')
+      resolvedBatchId = batch.id
+    }
 
     await client.query('BEGIN')
 
@@ -449,12 +459,12 @@ export const bulkEnrollStudents = async (req, res, next) => {
 
       await client.query(
         `INSERT INTO enrollments (course_id, batch_id, student_id, status, course_plan_item_id)
-         VALUES ($1, NULL, $2, 'active',
+         VALUES ($1, $2, $3, 'active',
            (SELECT cpi.id FROM course_plan_items cpi
             JOIN course_plans p ON p.id = cpi.plan_id
             WHERE cpi.course_id = $1 AND p.is_active = TRUE
             ORDER BY cpi.sort_order ASC LIMIT 1))`,
-        [courseId, studentId]
+        [courseId, resolvedBatchId, studentId]
       )
       await client.query(
         `INSERT INTO student_activity_logs (student_id, action, details, actor_user_id)

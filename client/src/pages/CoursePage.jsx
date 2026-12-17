@@ -326,13 +326,13 @@ export default function CoursePage() {
   if (loading) {
     return (
       <AppShell title="Course" groups={lecturerNavGroups}>
-        <div className="h-full flex flex-col gap-4 overflow-hidden">
-          <div className="shrink-0 space-y-4">
+        <div className="h-full flex flex-col gap-3 overflow-hidden">
+          <div className="shrink-0 space-y-3">
             <div className="h-8 w-36 skeleton rounded-full" />
             <div className="h-28 skeleton rounded-[1.5rem]" />
-            <div className="grid lg:grid-cols-12 gap-4">
+            <div className="grid lg:grid-cols-12 gap-3">
               <div className="lg:col-span-8 h-48 skeleton rounded-[1.5rem]" />
-              <div className="lg:col-span-4 grid grid-cols-3 lg:grid-cols-1 gap-3">
+              <div className="lg:col-span-4 grid grid-cols-3 gap-3">
                 <div className="h-24 skeleton rounded-[1.5rem]" />
                 <div className="h-24 skeleton rounded-[1.5rem]" />
                 <div className="h-24 skeleton rounded-[1.5rem]" />
@@ -365,7 +365,7 @@ export default function CoursePage() {
 
   return (
     <AppShell title={course.title} groups={lecturerNavGroups}>
-      <div className="h-full flex flex-col gap-4 overflow-hidden">
+      <div className="h-full flex flex-col gap-3 overflow-hidden">
       {notice ? (
         <div className="shrink-0 flex items-center gap-3 rounded-2xl bg-indigo-600 text-white px-4 py-3 text-sm font-medium shadow-lg shadow-indigo-200">
           <span className="h-7 w-7 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
@@ -379,7 +379,7 @@ export default function CoursePage() {
       ) : null}
 
       {/* Header — dramatic indigo bento */}
-      <div className="shrink-0 space-y-4">
+      <div className="shrink-0 space-y-3">
         <div className="flex items-center justify-between gap-3">
           <button
             type="button"
@@ -399,11 +399,11 @@ export default function CoursePage() {
         </div>
 
         {/* Bento hero: meta + stats */}
-        <div className="grid lg:grid-cols-12 gap-4">
+        <div className="grid lg:grid-cols-12 gap-3">
           {/* Course meta — 8 col */}
           <section className="card card-hover lg:col-span-8 flex flex-col">
             <div className="h-1.5 w-full bg-gradient-to-r from-indigo-600 via-violet-500 to-indigo-600" />
-            <div className="card-pad space-y-4 flex-1">
+            <div className="card-pad space-y-3 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 {course.course_code ? <Badge tone="slate" className="font-mono tracking-widest text-[11px]">{course.course_code}</Badge> : null}
                 {statusBadge('Assignment', course.has_assignment, 'sky')}
@@ -414,8 +414,8 @@ export default function CoursePage() {
               </div>
 
               <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                <div className="rounded-2xl border border-indigo-50 bg-gradient-to-br from-indigo-50/70 to-white p-3.5 group hover:border-indigo-100 transition-colors">
-                  <div className="flex items-center gap-2 mb-1.5">
+                <div className="rounded-2xl border border-indigo-50 bg-gradient-to-br from-indigo-50/70 to-white p-3 group hover:border-indigo-100 transition-colors">
+                  <div className="flex items-center gap-2 mb-1">
                     <span className="h-7 w-7 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
                       <Clock3 size={13} />
                     </span>
@@ -424,8 +424,8 @@ export default function CoursePage() {
                   <p className="text-sm font-semibold text-slate-900 ml-9">{course.duration_weeks} weeks</p>
                 </div>
 
-                <div className="rounded-2xl border border-slate-100 bg-slate-50/70 p-3.5 hover:border-slate-200 transition-colors">
-                  <div className="flex items-center gap-2 mb-1.5">
+                <div className="rounded-2xl border border-slate-100 bg-slate-50/70 p-3 hover:border-slate-200 transition-colors">
+                  <div className="flex items-center gap-2 mb-1">
                     <span className="h-7 w-7 rounded-xl bg-white border border-slate-200 text-slate-600 flex items-center justify-center shrink-0">
                       <CalendarDays size={13} />
                     </span>
@@ -436,8 +436,8 @@ export default function CoursePage() {
                   </p>
                 </div>
 
-                <div className="rounded-2xl border border-slate-100 bg-slate-50/70 p-3.5 hover:border-slate-200 transition-colors">
-                  <div className="flex items-center gap-2 mb-1.5">
+                <div className="rounded-2xl border border-slate-100 bg-slate-50/70 p-3 hover:border-slate-200 transition-colors">
+                  <div className="flex items-center gap-2 mb-1">
                     <span className="h-7 w-7 rounded-xl bg-white border border-slate-200 text-slate-600 flex items-center justify-center shrink-0">
                       <CalendarDays size={13} />
                     </span>
@@ -447,8 +447,8 @@ export default function CoursePage() {
                 </div>
 
                 {planDates ? (
-                  <div className="rounded-2xl border border-violet-200 bg-gradient-to-br from-violet-50 to-white p-3.5">
-                    <div className="flex items-center gap-2 mb-1.5">
+                  <div className="rounded-2xl border border-violet-200 bg-gradient-to-br from-violet-50 to-white p-3">
+                    <div className="flex items-center gap-2 mb-1">
                       <span className="h-7 w-7 rounded-xl bg-violet-600 text-white flex items-center justify-center shrink-0">
                         <Sparkles size={13} />
                       </span>
@@ -461,8 +461,8 @@ export default function CoursePage() {
                   </div>
                 ) : null}
 
-                <div className="rounded-2xl border border-slate-100 bg-slate-50/70 p-3.5 hover:border-slate-200 transition-colors">
-                  <div className="flex items-center gap-2 mb-1.5">
+                <div className="rounded-2xl border border-slate-100 bg-slate-50/70 p-3 hover:border-slate-200 transition-colors">
+                  <div className="flex items-center gap-2 mb-1">
                     <span className="h-7 w-7 rounded-xl bg-white border border-slate-200 text-slate-600 flex items-center justify-center shrink-0">
                       <Award size={13} />
                     </span>
@@ -471,8 +471,8 @@ export default function CoursePage() {
                   <p className="text-sm font-semibold text-slate-900 ml-9">{course.min_attendance_required} classes</p>
                 </div>
 
-                <div className="rounded-2xl border border-slate-100 bg-slate-50/70 p-3.5 hover:border-slate-200 transition-colors">
-                  <div className="flex items-center gap-2 mb-1.5">
+                <div className="rounded-2xl border border-slate-100 bg-slate-50/70 p-3 hover:border-slate-200 transition-colors">
+                  <div className="flex items-center gap-2 mb-1">
                     <span className="h-7 w-7 rounded-xl bg-white border border-slate-200 text-slate-600 flex items-center justify-center shrink-0">
                       <GraduationCap size={13} />
                     </span>
@@ -481,8 +481,8 @@ export default function CoursePage() {
                   <p className="text-sm font-semibold text-slate-900 ml-9 truncate">{course.lecturer_name || course.assigned_lecturer || '—'}</p>
                 </div>
 
-                <div className="rounded-2xl border border-slate-100 bg-slate-50/70 p-3.5 hover:border-slate-200 transition-colors sm:col-span-2 lg:col-span-3 xl:col-span-1">
-                  <div className="flex items-center gap-2 mb-1.5">
+                <div className="rounded-2xl border border-slate-100 bg-slate-50/70 p-3 hover:border-slate-200 transition-colors sm:col-span-2 lg:col-span-3 xl:col-span-1">
+                  <div className="flex items-center gap-2 mb-1">
                     <span className="h-7 w-7 rounded-xl bg-white border border-slate-200 text-slate-600 flex items-center justify-center shrink-0">
                       <Users size={13} />
                     </span>
@@ -507,7 +507,7 @@ export default function CoursePage() {
           </section>
 
           {/* Stats — 4 col bento stack */}
-          <div className="lg:col-span-4 grid grid-cols-3 lg:grid-cols-1 gap-3">
+          <div className="lg:col-span-4 grid grid-cols-3 gap-3">
             <Card value={enrolledCount} title="Currently Enrolled" icon={<Users size={20} />} accent="sky" className="stat-hover !p-0 !border-indigo-100 hover:!border-indigo-200 shadow-sm hover:shadow-md transition-all" />
             <Card value={passCount} title="Passed" icon={<CheckCircle2 size={20} />} accent="emerald" className="stat-hover shadow-sm hover:shadow-md transition-all" />
             <Card value={failCount} title="Failed" icon={<XCircle size={20} />} accent="rose" className="stat-hover shadow-sm hover:shadow-md transition-all" />
@@ -517,7 +517,7 @@ export default function CoursePage() {
 
       {/* Plan dates banner */}
       {planDates && !currentBatch ? (
-        <div className="shrink-0 flex items-center gap-3 rounded-2xl border border-indigo-200 bg-gradient-to-r from-indigo-50 to-white px-5 py-3.5 shadow-sm">
+        <div className="shrink-0 flex items-center gap-3 rounded-2xl border border-indigo-200 bg-gradient-to-r from-indigo-50 to-white px-5 py-2.5 shadow-sm">
           <span className="h-9 w-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-indigo-200">
             <Sparkles size={16} />
           </span>
@@ -535,7 +535,7 @@ export default function CoursePage() {
 
       {/* Current session banner */}
       {currentBatch ? (
-        <div className="shrink-0 flex items-center gap-3 rounded-2xl border border-emerald-200 bg-gradient-to-r from-emerald-50 to-white px-5 py-3.5 shadow-sm">
+        <div className="shrink-0 flex items-center gap-3 rounded-2xl border border-emerald-200 bg-gradient-to-r from-emerald-50 to-white px-5 py-2.5 shadow-sm">
           <span className="h-9 w-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-emerald-200 relative">
             <span className="absolute -top-1 -right-1 h-3 w-3 rounded-full bg-emerald-400 border-2 border-white animate-pulse" />
             <Clock3 size={16} />
@@ -553,7 +553,7 @@ export default function CoursePage() {
           </span>
         </div>
       ) : upcomingBatch ? (
-        <div className="shrink-0 flex items-center gap-3 rounded-2xl border border-violet-200 bg-gradient-to-r from-violet-50 to-white px-5 py-3.5 shadow-sm">
+        <div className="shrink-0 flex items-center gap-3 rounded-2xl border border-violet-200 bg-gradient-to-r from-violet-50 to-white px-5 py-2.5 shadow-sm">
           <span className="h-9 w-9 rounded-xl bg-violet-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-violet-200">
             <CalendarDays size={16} />
           </span>
@@ -568,7 +568,7 @@ export default function CoursePage() {
           <Badge tone="amber" className="ml-auto hidden sm:inline-flex">UPCOMING</Badge>
         </div>
       ) : batches.length > 0 ? (
-        <div className="shrink-0 flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-3.5 shadow-sm">
+        <div className="shrink-0 flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-2.5 shadow-sm">
           <span className="h-9 w-9 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-500 shrink-0">
             <Clock3 size={16} />
           </span>
@@ -607,9 +607,9 @@ export default function CoursePage() {
 
       {/* Current batch tab */}
       {activeTab === 'current' ? (
-        <Card title="Active Students" action={<span className="inline-flex items-center gap-2 text-sm font-medium text-slate-500"><span className="h-2 w-2 rounded-full bg-indigo-600 animate-pulse" />{enrolledStudentIds.size} enrolled</span>} className="flex-1 min-h-0 overflow-auto !p-0 border-slate-200 shadow-sm">
-          <div className="p-5 flex-1 min-h-0 flex flex-col">
-            <div className="flex-1 min-h-0 overflow-auto rounded-2xl border border-slate-200">
+        <Card title="Active Students" action={<span className="inline-flex items-center gap-2 text-sm font-medium text-slate-500"><span className="h-2 w-2 rounded-full bg-indigo-600 animate-pulse" />{enrolledStudentIds.size} enrolled</span>} className="flex-1 min-h-0 overflow-y-auto !p-0 border-slate-200 shadow-sm flex flex-col">
+          <div className="p-5 flex flex-col gap-4">
+            <div className="overflow-x-auto rounded-2xl border border-slate-200">
               <table className="data-table w-full">
                 <thead>
                   <tr>
@@ -684,7 +684,7 @@ export default function CoursePage() {
 
             {/* Copy from another course */}
             {otherCourses.length > 0 ? (
-              <div className="rounded-2xl border border-indigo-200 bg-white p-3.5 shadow-sm">
+              <div className="rounded-2xl border border-indigo-200 bg-white p-3 shadow-sm">
                 <p className="text-[11px] font-bold tracking-widest uppercase text-indigo-600 mb-2 flex items-center gap-1.5">
                   <Copy size={12} /> Quick Copy — Use Students From Another Course
                 </p>
@@ -879,7 +879,7 @@ export default function CoursePage() {
       {/* Materials tab — bento */}
       {activeTab === 'materials' ? (
         <div className="grid lg:grid-cols-[380px_1fr] gap-4 flex-1 min-h-0 overflow-hidden">
-          <form onSubmit={uploadMaterial} className="card card-hover flex flex-col overflow-hidden max-h-[65vh]">
+          <form onSubmit={uploadMaterial} className="card card-hover flex flex-col overflow-hidden">
             <div className="h-1.5 w-full bg-gradient-to-r from-indigo-600 via-violet-500 to-indigo-600 shrink-0" />
             <div className="shrink-0 px-5 py-4 border-b border-slate-100 bg-white flex items-start gap-3">
               <span className="h-10 w-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-md shadow-indigo-200">

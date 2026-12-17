@@ -193,7 +193,7 @@ export const listExamsByCourse = async (req, res, next) => {
 
     const rows = result.rows.map((ex) => ({
       ...ex,
-      take_url: ['mcq','essay'].includes(exam.exam_type) && ex.public_token ? quizTakeUrl(ex.public_token) : null,
+      take_url: ['mcq','essay'].includes(ex.exam_type) && ex.public_token ? quizTakeUrl(ex.public_token) : null,
     }))
 
     res.json(rows)

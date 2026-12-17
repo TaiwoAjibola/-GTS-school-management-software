@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, User, X, Mail, Phone, GraduationCap, BookOpen, Award, Layers, Clock, Activity, History as HistoryIcon, Sparkles, Hash, Building2, KeyRound, Send, ShieldCheck, FileText } from 'lucide-react'
+import { ArrowLeft, User, X, Mail, Phone, GraduationCap, BookOpen, Award, Layers, Clock, Activity, History as HistoryIcon, Sparkles, Hash, Building2, KeyRound, Send, ShieldCheck, FileText, IdCard } from 'lucide-react'
 import AppShell from '../components/AppShell'
 import Card from '../components/ui/Card'
 import Badge from '../components/ui/Badge'
@@ -334,7 +334,7 @@ export default function StudentProfilePage() {
 
   return (
     <AppShell title={student.full_name} groups={lecturerNavGroups}>
-      <div className="h-full flex flex-col gap-4 overflow-hidden">
+      <div className="flex flex-col gap-4">
       {loadError ? (
         <div className="shrink-0 rounded-[16px] bg-amber-50 border border-amber-200 text-amber-800 px-4 py-2.5 text-sm flex items-center gap-2">
           <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
@@ -369,6 +369,11 @@ export default function StudentProfilePage() {
                     </span>
                   ) : student.status === 'Prospective' ? (
                     <Badge tone="gold">Matric pending activation</Badge>
+                  ) : null}
+                  {student.student_number ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-slate-50 border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-600 font-mono tracking-[0.02em]">
+                      <IdCard size={11} className="text-slate-500" />{student.student_number}
+                    </span>
                   ) : null}
                   <div className="relative group">
                     <Badge tone={STATUS_TONE[student.status] || 'slate'} dot className="!bg-[#4F46E5] !text-white !border-[#4338ca] !px-3 !py-1">
@@ -460,7 +465,7 @@ export default function StudentProfilePage() {
                   ) : (
                     <>
                       <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EEF2FF] text-[#4338ca] border border-[#c7d2fe] text-xs font-bold px-3 py-1">
-                        <Building2 size={12} /> {cohorts.find((c) => c.id === student.cohort_id)?.name ?? 'No cohort'}
+                        <Building2 size={12} /> {student.cohort_name || 'No cohort'}
                       </span>
                       <button
                         type="button"
@@ -473,6 +478,21 @@ export default function StudentProfilePage() {
                     </>
                   )}
                 </div>
+
+                {/* Status history — last known statuses for this student */}
+                {Array.isArray(student.statuses) && student.statuses.length > 0 ? (
+                  <div className="mt-3 flex items-center gap-2 flex-wrap">
+                    <span className="text-[11px] font-bold tracking-widest uppercase text-slate-500">Statuses</span>
+                    {student.statuses.map((st, i) => (
+                      <span
+                        key={i}
+                        className="inline-flex items-center gap-1 rounded-full bg-slate-50 border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-600"
+                      >
+                        {st.statusName || st.status}
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
                 {/* First course — the course the student first took / was admitted into */}
                 <div className="mt-3 flex items-center gap-2 flex-wrap">
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-50 border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700">
@@ -508,7 +528,7 @@ export default function StudentProfilePage() {
 
         {/* Right stack - progress + quick stats */}
         <div className="col-span-12 lg:col-span-4 flex flex-col gap-4">
-          <Card className="rounded-[24px] !bg-white card-hover !p-0 overflow-hidden isolate border-slate-200 flex-1">
+          <Card className="rounded-[24px] !bg-white card-hover !p-0 overflow-hidden isolate border-slate-200">
             <div className="h-1 w-full bg-[#4F46E5]" />
             <div className="p-5">
               <div className="flex items-center justify-between mb-3">

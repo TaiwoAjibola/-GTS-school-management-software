@@ -2228,6 +2228,7 @@ const LecturerDashboard = () => {
   // ── Marking portal ──────────────────────────────────────────────────
   const openMarkingExam = async (exam) => {
     setMarkingDetail(exam)
+    setMarkRow(null)
     setMarkingSubmissions([])
     setMarkingDetailLoading(true)
     try {
@@ -2248,7 +2249,7 @@ const LecturerDashboard = () => {
   }
 
   const saveMark = async () => {
-    if (!markRow) return
+    if (!markRow || !markingDetail) return
     const numeric = Number(markScore)
     if (markScore === '' || Number.isNaN(numeric) || numeric < 0 || numeric > 100) {
       notify('Enter a score between 0 and 100')
@@ -2260,14 +2261,15 @@ const LecturerDashboard = () => {
         score: numeric,
         feedback: markFeedback.trim() || null,
       })
+      const wasAlreadyMarked = markingSubmissions.some((s) => s.id === markRow.id && s.status === 'marked')
       setMarkingSubmissions((prev) => prev.map((s) => (s.id === markRow.id ? { ...s, ...res.data } : s)))
       setMarkRow(null)
       notify('Marked — result published to the student')
       setMarkingExams((prev) => prev.map((e) => (e.id === markingDetail.id
         ? {
             ...e,
-            marked_count: e.marked_count + 1,
-            pending_marking_count: Math.max(0, e.pending_marking_count - 1),
+            marked_count: wasAlreadyMarked ? e.marked_count : e.marked_count + 1,
+            pending_marking_count: wasAlreadyMarked ? e.pending_marking_count : Math.max(0, e.pending_marking_count - 1),
           }
         : e)))
     } catch (err) {
@@ -2474,7 +2476,7 @@ const LecturerDashboard = () => {
                 </div>
                 <button
                   type="button"
-                  onClick={() => setMarkingDetail(null)}
+                  onClick={() => { setMarkingDetail(null); setMarkRow(null) }}
                   className="rounded-lg bg-slate-100 text-slate-700 px-3 py-1.5 text-sm font-medium hover:bg-slate-200 shrink-0"
                 >
                   ← Back
@@ -2489,7 +2491,14 @@ const LecturerDashboard = () => {
                   {markingSubmissions.map((sub) => {
                     const isMcq = markingDetail.exam_type === 'mcq'
                     const isPaper = markingDetail.exam_type === 'paper'
-                    const answers = sub.answers || {}
+                    const rawAnswers = sub.answers
+                    const answers = rawAnswers && typeof rawAnswers === 'object' && !Array.isArray(rawAnswers) ? rawAnswers : {}
+                    const answerText = (value) => {
+                      if (value == null) return ''
+                      if (typeof value === 'string') return value
+                      if (typeof value === 'object') return '[rich answer]'
+                      return String(value)
+                    }
                     const questionText = (id) => {
                       const q = (markingQuestions || []).find((x) => String(x.id) === String(id))
                       return q ? q.question_text : ''
@@ -2520,7 +2529,7 @@ const LecturerDashboard = () => {
                             ) : Object.entries(answers).map(([questionId, text]) => (
                               <div key={questionId} className="rounded-xl bg-slate-50 p-3">
                                 <p className="text-[11px] font-semibold text-slate-400 mb-1">{questionText(questionId) || `Question #${questionId}`}</p>
-                                <p className="text-sm text-slate-700 whitespace-pre-wrap">{String(text)}</p>
+                                <p className="text-sm text-slate-700 whitespace-pre-wrap">{answerText(text)}</p>
                               </div>
                             ))}
                           </div>
@@ -2554,7 +2563,7 @@ const LecturerDashboard = () => {
                               <textarea
                                 rows={2}
                                 className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm"
-                                placeholder="Comments on the paper…"
+                                placeholder={markingDetail.exam_type === 'paper' ? 'Comments on the paper…' : 'Comments on the essay…'}
                                 readOnly={markRow?.id !== sub.id}
                                 disabled={markRow?.id !== sub.id}
                                 value={markRow?.id === sub.id ? markFeedback : (sub.feedback_text || '')}

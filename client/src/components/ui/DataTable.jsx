@@ -173,8 +173,8 @@ export default function DataTable({
     ? processed.slice(safePage * pageSize, safePage * pageSize + pageSize)
     : processed
 
-  const padY = density === 'compact' ? 'py-1.5' : 'py-2.5'
-  const padX = 'px-3.5'
+  const padY = density === 'compact' ? 'py-2' : 'py-3'
+  const padX = 'px-4'
 
   const SortIcon = ({ colId }) => {
     if (sort?.id !== colId) return <ArrowUpDown size={13} className="opacity-40" />

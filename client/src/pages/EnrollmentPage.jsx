@@ -38,6 +38,7 @@ export default function EnrollmentPage() {
   const [candidateStudents, setCandidateStudents] = useState([])
   const [candidateCountsByCohort, setCandidateCountsByCohort] = useState({})
   const [collapsedCandidateGroups, setCollapsedCandidateGroups] = useState({})
+  const [selectedEnroll, setSelectedEnroll] = useState({})
 
   const [enrollSearch, setEnrollSearch] = useState('')
   const [notice, setNotice] = useState('')
@@ -89,6 +90,14 @@ export default function EnrollmentPage() {
     const key = `${cohortId}:${reasonKey}`
     setCollapsedCandidateGroups((prev) => ({ ...prev, [key]: !prev[key] }))
   }
+
+  const isSelected = (studentId) => Boolean(selectedEnroll[studentId])
+  const toggleSelectStudent = (studentId) => {
+    setSelectedEnroll((prev) => ({ ...prev, [studentId]: !prev[studentId] }))
+  }
+  const selectedEnrollIds = Object.keys(selectedEnroll)
+    .map((id) => Number(id))
+    .filter((id) => Number.isFinite(id))
 
   const loadCourses = async () => {
     const res = await apiClient.get('/courses')
@@ -177,11 +186,15 @@ export default function EnrollmentPage() {
 
   const filteredCandidates = useMemo(() => {
     const search = enrollSearch.toLowerCase()
+    const matches = (value) => {
+      const v = typeof value === 'string' ? value.toLowerCase() : ''
+      return v.includes(search)
+    }
     return candidateStudents.filter(
       (s) =>
-        s.full_name.toLowerCase().includes(search) ||
-        s.matric_no.toLowerCase().includes(search) ||
-        s.email.toLowerCase().includes(search)
+        (s.full_name || '').toLowerCase().includes(search) ||
+        matches(s.matric_no) ||
+        matches(s.email)
     )
   }, [candidateStudents, enrollSearch])
 
@@ -196,10 +209,45 @@ export default function EnrollmentPage() {
 
   const enrollStudent = async (studentId) => {
     try {
-      await apiClient.post('/enrollments/enroll', { studentId, courseId: Number(selectedCourseId) })
+      // Enroll into the selected batch when one is selected (this view is
+      // "manage enrollments by batch"); otherwise fall back to course.
+      if (selectedCohortId) {
+        await apiClient.post('/enrollments', { studentId, batchId: Number(selectedCohortId) })
+      } else {
+        await apiClient.post('/enrollments/enroll', { studentId, courseId: Number(selectedCourseId) })
+      }
       await loadCourseEnrollments(selectedCourseId)
       await loadCandidateStudents(selectedCourseId, selectedCohortId)
+      setSelectedEnroll((prev) => {
+        const next = { ...prev }
+        delete next[studentId]
+        return next
+      })
       notify('Student enrolled successfully')
+    } catch (err) {
+      notify(err?.response?.data?.message || 'Enrollment failed')
+    }
+  }
+
+  const enrollSelected = async (ids) => {
+    const unique = [...new Set(ids.map((id) => String(id)).filter(Boolean))]
+    if (!unique.length) return
+    try {
+      // Enroll into the selected batch when one is selected (this view is
+      // "manage enrollments by batch"); otherwise fall back to course.
+      if (selectedCohortId) {
+        await apiClient.post('/enrollments/enroll-bulk', {
+          courseId: Number(selectedCourseId),
+          studentIds: unique.map(Number),
+          batchId: Number(selectedCohortId),
+        })
+      } else {
+        await apiClient.post('/enrollments/enroll-bulk', { courseId: Number(selectedCourseId), studentIds: unique.map(Number) })
+      }
+      await loadCourseEnrollments(selectedCourseId)
+      await loadCandidateStudents(selectedCourseId, selectedCohortId)
+      setSelectedEnroll({})
+      notify(`${unique.length} student(s) enrolled`)
     } catch (err) {
       notify(err?.response?.data?.message || 'Enrollment failed')
     }
@@ -567,24 +615,44 @@ export default function EnrollmentPage() {
                                           ? <ChevronRight size={14} className="text-slate-400" />
                                           : <ChevronDown size={14} className="text-indigo-500" />}
                                       </button>
-                                      {!isCollapsed ? group.slice(0, 40).map((s) => (
-                                        <div key={s.id} className="flex items-center justify-between gap-2 px-3 py-2.5 hover:bg-indigo-50/60 border-b border-slate-50 last:border-0 transition-colors">
-                                          <div className="min-w-0 flex-1">
-                                            <span className="text-sm font-semibold text-slate-900 truncate">{s.full_name}</span>
-                                            <span className="text-xs font-mono text-slate-500 ml-2">{s.matric_no}</span>
-                                            <Badge tone={meta.tone} className="ml-2 !text-[10px] hidden sm:inline-flex">{meta.label}</Badge>
-                                          </div>
-                                          <button
-                                            onClick={() => enrollStudent(s.id)}
-                                            className="btn btn-primary btn-sm lift shrink-0 !rounded-full !px-3.5"
+                                      {!isCollapsed ? group.map((s) => {
+                                        const sel = isSelected(s.id)
+                                        return (
+                                          <div
+                                            key={s.id}
+                                            onClick={() => toggleSelectStudent(s.id)}
+                                            className={`flex items-center justify-between gap-2 px-3 py-2.5 transition-colors cursor-pointer ${sel ? 'bg-indigo-50/70' : 'hover:bg-indigo-50/60'} border-b border-slate-50 last:border-0`}
                                           >
-                                            Enroll
-                                          </button>
-                                        </div>
-                                      )) : null}
+                                            <div className="min-w-0 flex-1 flex items-center gap-2">
+                                              <span className={`h-4 w-4 shrink-0 rounded border flex items-center justify-center ${sel ? 'bg-indigo-600 border-indigo-600 text-white' : 'border-slate-300 bg-white'}`}>
+                                                {sel ? '✓' : ''}
+                                              </span>
+                                              <span className="text-sm font-semibold text-slate-900 truncate">{s.full_name}</span>
+                                              <span className="text-xs font-mono text-slate-500">{s.matric_no || '—'}</span>
+                                              <Badge tone={meta.tone} className="ml-2 !text-[10px] hidden sm:inline-flex">{meta.label}</Badge>
+                                            </div>
+                                            <button
+                                              type="button"
+                                              onClick={(e) => { e.stopPropagation(); enrollStudent(s.id) }}
+                                              className="btn btn-primary btn-sm lift shrink-0 !rounded-full !px-3.5"
+                                            >
+                                              Enroll
+                                            </button>
+                                          </div>
+                                        )
+                                      }) : null}
                                     </div>
                                   )
                                 })}
+                                {selectedEnrollIds.length > 0 ? (
+                                  <div className="px-3 py-3 border-t border-slate-200 bg-white flex items-center justify-between gap-3">
+                                    <span className="text-xs font-medium text-slate-600">{selectedEnrollIds.length} selected</span>
+                                    <div className="flex items-center gap-2">
+                                      <button type="button" onClick={() => setSelectedEnroll({})} className="btn btn-ghost btn-sm">Clear</button>
+                                      <button type="button" onClick={() => enrollSelected(selectedEnrollIds)} className="btn btn-primary btn-sm">Enroll selected</button>
+                                    </div>
+                                  </div>
+                                ) : null}
                                 {filteredCandidates.length === 0 ? (
                                   <p className="text-sm text-slate-400 p-4 text-center">
                                     {candidateStudents.length === 0
